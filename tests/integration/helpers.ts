@@ -75,8 +75,16 @@ export async function staffCookie(w: Who): Promise<string> {
   return c;
 }
 
+// The backend caps live sessions per patient login (and hides the refusal behind the generic 401), so every
+// session a test opens is closed again in `closePatientSessions()` (called from the setup file's afterAll).
+const openPatientSessions: string[] = [];
 export async function patientLogin(email: string, org_id: string, password: string): Promise<Res> {
-  return call("POST", "/portal/login", { body: { email, org_id, password } });
+  const r = await call("POST", "/portal/login", { body: { email, org_id, password } });
+  if (r.status === 204) openPatientSessions.push(patientCookie(r));
+  return r;
+}
+export async function closePatientSessions() {
+  while (openPatientSessions.length) await call("POST", "/portal/logout", { cookie: openPatientSessions.pop()! });
 }
 export const patientCookie = (r: Res) => cookieFrom(r, "clinical_patient_session")!;
 export const setCookies = (r: Res) => ((r.headers as any).getSetCookie?.() as string[] | undefined) ?? [];

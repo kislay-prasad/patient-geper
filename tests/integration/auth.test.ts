@@ -87,8 +87,10 @@ describe("origin / CSRF protection (state-changing requests)", () => {
     expect((await call("POST", "/portal/login", { body, headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
   });
   it("the dev UI origin and the API's own origin are accepted", async () => {
-    expect((await call("POST", "/portal/login", { body, headers: { Origin: "http://localhost:5173" } })).status).toBe(204);
-    expect((await call("POST", "/portal/login", { body, headers: { Origin: API } })).status).toBe(204);
+    for (const origin of [process.env.GEPER_UI_ORIGIN ?? "http://localhost:5173", API]) {
+      const r = await call("POST", "/portal/login", { body, headers: { Origin: origin } });
+      expect(r.status).toBe(204); await call("POST", "/portal/logout", { cookie: patientCookie(r) });
+    }
   });
   it("GETs are never origin-refused", async () => { expect((await call("GET", "/readyz", { headers: { Origin: "http://evil.example" } })).status).toBe(200); });
 });

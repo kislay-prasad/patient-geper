@@ -1,0 +1,512 @@
+diff --git a/clinical/admin_endpoints.py b/clinical/admin_endpoints.py
+index 5be92ba..a364773 100644
+--- a/clinical/admin_endpoints.py
++++ b/clinical/admin_endpoints.py
+@@ -1065,6 +1065,71 @@ def enrol_patient_login(
+     return PatientLoginEnrolled(patient_login_id=str(patient_login_id))
+ 
+ 
++class PatientLoginStatus(BaseModel):
++    """
++    An Administrator's view of one patient's portal login. `exists` is False for a patient who has none (every other field is then
++    absent). Never carries a password, hash, session, token or verification mark.
++    """
++
++    exists: bool
++    patient_login_id: Optional[str] = None
++    email: Optional[str] = None
++    disabled: Optional[bool] = None
++    locked: Optional[bool] = None
++    locked_until: Optional[str] = None
++    password_reset_required: Optional[bool] = None
++    password_changed_at: Optional[str] = None
++    created_at: Optional[str] = None
++    updated_at: Optional[str] = None
++    enrolled_by: Optional[str] = None
++
++
++@router.get(
++    "/patients/{patient_id}/login",
++    response_model=PatientLoginStatus,
++    response_model_exclude_none=True,
++    summary="Whether a patient of the CALLER'S OWN organisation holds a portal login, and its state (Administrator)",
++    responses={
++        401: {"model": ErrorResponse, "description": "Not authenticated"},
++        403: {"model": ErrorResponse, "description": "Not permitted"},
++        404: {"model": ErrorResponse, "description": "Not found (absent, malformed or another organisation's)"},
++    },
++)
++def read_patient_login_status(
++    patient_id: str,
++    session: Session = Depends(_get_session),
++    dao: DataAccess = Depends(_get_data_access),
++) -> PatientLoginStatus:
++    """`DataAccess.read_patient_login_status`, and nothing else. The role gate runs first; the organisation is `Session.org_id`."""
++    target = _target(patient_id)
++    try:
++        status_row = dao.read_patient_login_status(session, target)
++    except AuthorizationError:
++        raise _forbidden()
++    if status_row is None:
++        raise _not_found()
++    iso = lambda v: v.isoformat() if v is not None else None  # noqa: E731
++    return PatientLoginStatus(
++        exists=status_row["exists"],
++        **(
++            {}
++            if not status_row["exists"]
++            else dict(
++                patient_login_id=str(status_row["patient_login_id"]),
++                email=status_row["email"],
++                disabled=status_row["disabled"],
++                locked=status_row["locked"],
++                locked_until=iso(status_row["locked_until"]),
++                password_reset_required=status_row["password_reset_required"],
++                password_changed_at=iso(status_row["password_changed_at"]),
++                created_at=iso(status_row["created_at"]),
++                updated_at=iso(status_row["updated_at"]),
++                enrolled_by=str(status_row["enrolled_by"]),
++            )
++        ),
++    )
++
++
+ @router.post(
+     "/patient-logins/{patient_login_id}/disabled",
+     status_code=status.HTTP_204_NO_CONTENT,
+diff --git a/clinical/capabilities.py b/clinical/capabilities.py
+new file mode 100644
+index 0000000..6b6eb1c
+--- /dev/null
++++ b/clinical/capabilities.py
+@@ -0,0 +1,71 @@
++"""
++clinical/capabilities.py
++────────────────────────
++WHAT A STAFF CALLER MAY DO, DERIVED FROM THE SAME ROLE SETS THE DATA LAYER ENFORCES.
++
++This module exists so a client can render role-aware navigation from the AUTHENTICATED backend answer rather than from a copy of the
++role rules kept in the client. It is a READ-ONLY PROJECTION used for display. It authorises nothing: every operation is still gated
++inside `DataAccess`, and a client that ignores or forges this list gains no access.
++
++EVERY ENTRY NAMES AN OPERATION THAT IS REACHABLE OVER HTTP AND WHOSE GATE WAS READ FROM `data_access.py`. The role tuples below are
++imported from there where a named constant exists, and written out (with the method they mirror) where the data layer writes the
++role inline. `tests/test_capabilities_projection.py` pins the inline ones against the source text so a change to a gate that is not
++mirrored here fails a test.
++"""
++
++from __future__ import annotations
++
++from typing import Dict, Iterable, List, Tuple
++
++from clinical.data_access import (
++    REPORT_READ_ROLES,
++    STAFF_CONSENT_READ_ROLES,
++    STAFF_ORDER_CLINICAL_ROLES,
++    STAFF_ORDER_READ_ROLES,
++    STAFF_PATIENT_READ_ROLES,
++    STAFF_SAMPLE_READ_ROLES,
++    DataAccess,
++)
++
++_ADMIN = ("Administrator",)
++
++# capability -> roles that hold it. Mirrors: create_patient/record_consent/withdraw_consent/create_order/place_order (Orderer);
++# cancel_order (Orderer, Administrator); receive_sample/record_qc (Lab technician); create_test/retire_test and every /admin user,
++# invitation, organisation and patient-login route (Administrator); read_audit (Auditor); submit_for_review and
++# record_disagreement_claim (Interpreter); approve_report/return_report/release_report/finalise_report (Approver).
++CAPABILITY_ROLES: Dict[str, Tuple[str, ...]] = {
++    "patient.read": tuple(STAFF_PATIENT_READ_ROLES),
++    "patient.register": ("Orderer",),
++    "consent.read": tuple(STAFF_CONSENT_READ_ROLES),
++    "consent.record": ("Orderer",),
++    "consent.withdraw": ("Orderer",),
++    "order.read": tuple(STAFF_ORDER_READ_ROLES),
++    "order.read_clinical_fields": tuple(STAFF_ORDER_CLINICAL_ROLES),
++    "order.create": ("Orderer",),
++    "order.place": ("Orderer",),
++    "order.cancel": ("Orderer", "Administrator"),
++    "sample.read": tuple(STAFF_SAMPLE_READ_ROLES),
++    "sample.accession": ("Lab technician",),
++    "qc.record": ("Lab technician",),
++    "genome.read": tuple(DataAccess.GENOME_READ_ROLES),
++    "report.read": tuple(REPORT_READ_ROLES),
++    "report.submit": ("Interpreter",),
++    "report.disagree": ("Interpreter",),
++    "report.approve": ("Approver",),
++    "report.return": ("Approver",),
++    "report.release": ("Approver",),
++    "report.finalise": ("Approver",),
++    "audit.read": ("Auditor",),
++    "admin.staff": _ADMIN,
++    "admin.invitations": _ADMIN,
++    "admin.organisation": _ADMIN,
++    "admin.retention": _ADMIN,
++    "admin.patient_logins": _ADMIN,
++    "admin.test_catalogue": _ADMIN,
++}
++
++
++def capabilities_for(roles: Iterable[str]) -> List[str]:
++    """The sorted capability names held by anyone holding at least one of `roles`."""
++    held = set(roles)
++    return sorted(cap for cap, allowed in CAPABILITY_ROLES.items() if held.intersection(allowed))
+diff --git a/clinical/data_access.py b/clinical/data_access.py
+index 92d0b56..022fd6e 100644
+--- a/clinical/data_access.py
++++ b/clinical/data_access.py
+@@ -11387,6 +11387,54 @@ class DataAccess:
+             "roles": assignments,
+         }
+ 
++    @auditable(
++        action="patient_login_status_read",
++        resource_type="patient",
++        requires_session=True,
++        resource_id_param="patient_id",
++        denied_when_none=True,
++    )
++    @transactional
++    def read_patient_login_status(self, session: Session, patient_id: uuid.UUID) -> Optional[dict[str, Any]]:
++        """
++        Whether ONE patient of the caller's organisation holds a portal login, and its administrative state. Administrator only (the role
++        that issues, disables, unlocks and resets these credentials). Returns None when the patient is not in the caller's organisation
++        (absent, malformed and foreign read the same). A patient WITHOUT a login returns `{"exists": False}`.
++
++        NEVER RETURNED: the password hash, any session or token, `failed_login_attempts`' history, or the verification mark. The request
++        role holds column-level SELECT on exactly these non-secret columns (migration 0022), so this adds no privilege.
++        `locked` is computed against the server clock; `locked_until` is shown only while the lock is still in force.
++        """
++        self._require_role(session, "Administrator")
++        patient = self._query_one(
++            "SELECT 1 FROM patients WHERE patient_id = %s AND org_id = %s", (patient_id, session.org_id)
++        )
++        if patient is None:
++            return None
++        now = self._clock.now()
++        row = self._query_one(
++            "SELECT patient_login_id, email, disabled, "
++            "       CASE WHEN locked_until > %s THEN locked_until END, "
++            "       password_reset_required, password_changed_at, created_at, updated_at, enrolled_by "
++            "FROM patient_logins WHERE patient_id = %s AND org_id = %s",
++            (now, patient_id, session.org_id),
++        )
++        if row is None:
++            return {"exists": False}
++        return {
++            "exists": True,
++            "patient_login_id": row[0],
++            "email": row[1],
++            "disabled": bool(row[2]),
++            "locked": row[3] is not None,
++            "locked_until": row[3],
++            "password_reset_required": bool(row[4]),
++            "password_changed_at": row[5],
++            "created_at": row[6],
++            "updated_at": row[7],
++            "enrolled_by": row[8],
++        }
++
+     @auditable(action="staff_organisation_read", resource_type="organisation", requires_session=True)
+     @transactional
+     def read_own_organisation(self, session: Session) -> Optional[dict[str, Any]]:
+@@ -12479,6 +12527,35 @@ class DataAccess:
+         IncompleteClinicianIdentityError when the record lacks any of the three."""
+         return self.get_signing_identity(session, session.user_id)
+ 
++    @auditable(
++        action="own_access_read",
++        resource_type="user",
++        requires_session=True,
++        auditable=False,
++        reason="read of the caller's own roles; read is not a resource action and it is made on every page load",
++    )
++    @transactional
++    def read_own_access(self, session: Session) -> dict[str, Any]:
++        """
++        The CALLER'S OWN current roles and account state, for a client that renders role-aware navigation. SELF ONLY BY CONSTRUCTION: no
++        parameter names anybody else. Needs no role (any authenticated staff session may ask who it is) and reveals no credential: no
++        hash, no secret, no token. Roles are the ACTIVE assignments (`revoked_at IS NULL`). `mfa_enrolled` and `password_change_required`
++        are the two account facts a client needs to route the person; the second is the AUTH-14 flag.
++        """
++        roles = [a.role for a in self._user_roles_rows(session)]
++        row = self._query_one(
++            "SELECT disabled, (totp_enrolled_at IS NOT NULL), password_reset_required FROM users WHERE user_id = %s AND org_id = %s",
++            (session.user_id, session.org_id),
++        )
++        if row is None:
++            raise NotFoundError("User not found")
++        return {
++            "roles": sorted(set(roles)),
++            "disabled": bool(row[0]),
++            "mfa_enrolled": bool(row[1]),
++            "password_change_required": bool(row[2]),
++        }
++
+     # ── Phase 4c: Document discovery (all interpretations, including orphaned) ─────
+     @auditable(
+         action="interpretations_query",
+diff --git a/clinical/endpoints.py b/clinical/endpoints.py
+index 64a99c9..a9e2c58 100644
+--- a/clinical/endpoints.py
++++ b/clinical/endpoints.py
+@@ -585,6 +585,50 @@ def staff_me(session: Session = Depends(_get_session)) -> CallerIdentity:
+     return CallerIdentity(user_id=str(session.user_id), org_id=str(session.org_id))
+ 
+ 
++class CallerAccess(BaseModel):
++    """
++    The authenticated staff caller's OWN roles, derived capabilities and account state. A DISPLAY projection for role-aware clients:
++    it authorises nothing (every operation is gated in the data layer) and carries no credential, secret or token.
++    """
++
++    user_id: str
++    org_id: str
++    roles: list[str]
++    capabilities: list[str]
++    disabled: bool
++    mfa_enrolled: bool
++    password_change_required: bool
++
++
++@session_router.get(
++    "/auth/me/access",
++    response_model=CallerAccess,
++    summary="The authenticated STAFF caller's own roles, capabilities and account state",
++    responses={401: {"model": ErrorResponse, "description": "Not authenticated"}},
++)
++def staff_access(
++    session: Session = Depends(_get_session_password_change_allowed),  # reachable while a password change is REQUIRED
++    dao: DataAccess = Depends(_get_data_access),
++) -> CallerAccess:
++    """Answers from the session alone; no parameter, so it cannot be pointed at anybody else. Reachable while `password_change_required`
++    is set, because that flag is part of the answer and the client must be able to read it to route the person to the change form."""
++    from clinical.capabilities import capabilities_for
++
++    try:
++        access = dao.read_own_access(session)
++    except NotFoundError:
++        raise _anonymous_refusal()
++    return CallerAccess(
++        user_id=str(session.user_id),
++        org_id=str(session.org_id),
++        roles=access["roles"],
++        capabilities=capabilities_for(access["roles"]),
++        disabled=access["disabled"],
++        mfa_enrolled=access["mfa_enrolled"],
++        password_change_required=access["password_change_required"],
++    )
++
++
+ @session_router.get(
+     "/auth/me/signing-identity",
+     response_model=SigningIdentity,
+diff --git a/clinical/tests/test_frontend_access_api.py b/clinical/tests/test_frontend_access_api.py
+new file mode 100644
+index 0000000..390eae2
+--- /dev/null
++++ b/clinical/tests/test_frontend_access_api.py
+@@ -0,0 +1,108 @@
++"""
++Frontend-support read APIs (patch): GET /auth/me/access and GET /admin/patients/{patient_id}/login.
++Reuses the w155 two-organisation fixtures (real routes, real database, real role gates).
++"""
++
++import pytest
++
++from clinical.tests.test_w155_patient_administration import (  # noqa: F401  (fixtures)
++    NOT_FOUND,
++    PATIENT_PASSWORD,
++    STAFF_COOKIE,
++    _pair,
++    client,
++    clinical_dsn,
++    reader,
++    reset_the_login_throttle,
++    seeded,
++)
++
++SECRET_WORDS = ("password_hash", "totp_secret", "token", "session_id", "auth_verified_at")
++
++
++def _no_secrets(body: str) -> None:
++    for w in SECRET_WORDS:
++        assert w not in body, w
++
++
++class TestOwnAccess:
++    def test_unauthenticated_is_401(self, client, seeded):
++        assert client.get("/auth/me/access").status_code == 401
++
++    def test_administrator_sees_own_roles_and_capabilities(self, client, seeded):
++        r = client.get("/auth/me/access", cookies=seeded["admin_a_cookie"])
++        assert r.status_code == 200, r.text
++        j = r.json()
++        assert j["user_id"] == str(seeded["admin_a"]) and j["org_id"] == str(seeded["org_a"])
++        assert j["roles"] == ["Administrator"]
++        assert "admin.staff" in j["capabilities"] and "admin.patient_logins" in j["capabilities"]
++        # Administrator is not a clinical superuser.
++        assert "patient.read" not in j["capabilities"] and "patient.register" not in j["capabilities"]
++        assert j["password_change_required"] is False
++        _no_secrets(r.text)
++
++    def test_orderer_capabilities_follow_the_gates(self, client, seeded):
++        j = client.get("/auth/me/access", cookies=seeded["orderer_a_cookie"]).json()
++        assert j["roles"] == ["Orderer"]
++        for cap in ("patient.read", "patient.register", "consent.record", "consent.withdraw", "order.create"):
++            assert cap in j["capabilities"], cap
++        for cap in ("admin.staff", "report.approve", "qc.record", "sample.accession"):
++            assert cap not in j["capabilities"], cap
++
++    def test_auditor_is_read_only(self, client, seeded):
++        j = client.get("/auth/me/access", cookies=seeded["auditor_a_cookie"]).json()
++        assert j["roles"] == ["Auditor"] and "audit.read" in j["capabilities"]
++        assert not any(c.split(".")[1] in ("register", "record", "withdraw", "approve", "release", "accession") for c in j["capabilities"])
++
++    def test_takes_no_parameter_so_cannot_name_another_user(self, client, seeded):
++        r = client.get(f"/auth/me/access?user_id={seeded['admin_b']}", cookies=seeded["orderer_a_cookie"])
++        assert r.json()["user_id"] == str(seeded["orderer_a"])
++
++    def test_a_patient_session_is_not_accepted(self, client, seeded):
++        assert client.get("/auth/me/access", cookies={"clinical_patient_session": "x"}).status_code == 401
++
++
++class TestPatientLoginStatus:
++    def _get(self, client, cookie, pid):
++        return client.get(f"/admin/patients/{pid}/login", cookies=cookie)
++
++    def test_enrolled_patient(self, client, seeded):
++        r = self._get(client, seeded["admin_a_cookie"], seeded["patient_live"])
++        assert r.status_code == 200, r.text
++        j = r.json()
++        assert j["exists"] is True and j["patient_login_id"] == str(seeded["login_live"])
++        assert j["email"] == "leo@portal.example" and j["disabled"] is False and j["locked"] is False
++        assert "locked_until" not in j
++        _no_secrets(r.text)
++
++    def test_patient_without_login(self, client, seeded):
++        r = self._get(client, seeded["admin_a_cookie"], seeded["patient_fresh"])
++        assert r.status_code == 200 and r.json() == {"exists": False}
++
++    def test_disabled_is_reported(self, client, seeded):
++        client.post(f"/admin/patient-logins/{seeded['login_live']}/disabled", json={"disabled": True}, cookies=seeded["admin_a_cookie"])
++        assert self._get(client, seeded["admin_a_cookie"], seeded["patient_live"]).json()["disabled"] is True
++
++    def test_locked_is_reported_after_failed_attempts(self, client, seeded, reader):
++        from clinical.data_access import AuthenticationError
++
++        for _ in range(6):
++            with pytest.raises(AuthenticationError):
++                reader.patient_login("leo@portal.example", seeded["org_a"], "wrong password entirely")
++        j = self._get(client, seeded["admin_a_cookie"], seeded["patient_live"]).json()
++        assert j["locked"] is True and j["locked_until"]
++
++    def test_only_administrators(self, client, seeded):
++        for who in ("orderer_a_cookie", "auditor_a_cookie"):
++            assert self._get(client, seeded[who], seeded["patient_live"]).status_code == 403
++
++    def test_cross_tenant_is_indistinguishable_from_absent(self, client, seeded):
++        foreign = self._get(client, seeded["admin_a_cookie"], seeded["patient_b"])
++        absent = self._get(client, seeded["admin_a_cookie"], "00000000-0000-0000-0000-000000000000")
++        malformed = self._get(client, seeded["admin_a_cookie"], "not-a-uuid")
++        assert _pair(foreign) == _pair(absent) == _pair(malformed) == NOT_FOUND
++        # and the other direction: org B's administrator cannot read org A's patient
++        assert _pair(self._get(client, seeded["admin_b_cookie"], seeded["patient_live"])) == NOT_FOUND
++
++    def test_unauthenticated_and_patient_session(self, client, seeded):
++        assert client.get(f"/admin/patients/{seeded['patient_live']}/login").status_code == 401
+diff --git a/clinical/tests/test_w132_structural_guards.py b/clinical/tests/test_w132_structural_guards.py
+index 145c5f7..b471c1e 100644
+--- a/clinical/tests/test_w132_structural_guards.py
++++ b/clinical/tests/test_w132_structural_guards.py
+@@ -487,6 +487,7 @@ class TestTheRouteCensus:
+             # `test_w155_patient_administration.py::TestNoPublicPatientSelfRegistration`
+             # checks against this same census.
+             ("/admin/patients/{patient_id}/logins", ("POST",)),
++            ("/admin/patients/{patient_id}/login", ("GET",)),  # frontend patch: patient login status (Administrator)
+             ("/admin/patient-logins/{patient_login_id}/disabled", ("POST",)),
+             ("/admin/audit", ("GET",)),
+             # Milestone 2, Phase A. THE STAFF DIRECTORY: three read-only, Administrator-only routes, each a single
+@@ -667,6 +668,7 @@ class TestTheRouteCensus:
+             ("/review/reports/{report_id}/signoff-state", ("GET",)),
+             ("/auth/me", ("GET",)),
+             ("/auth/me/signing-identity", ("GET",)),
++            ("/auth/me/access", ("GET",)),  # frontend patch: own roles/capabilities/account state
+             # w164. THE SECOND FACTOR. `enrol_totp` has been
+             # Administrator-gated, audited and tenant-bound since Phase 1 and
+             # had ZERO production call sites and no route -- AND it could not
+@@ -769,7 +771,8 @@ class TestTheRouteCensus:
+         # RPT-13 (+1): the audit-only read of a retracted report's original artefact.
+         # 107 with HOSPITAL ONBOARDING (migration 0024, WP4): four token routes and nine Administrator routes (EXPECTED above names each).
+         # 109 with ONB-53 (option C): `GET` and `PUT /admin/organisation/retention-policy`.
+-        assert len(census) == 109, census
++        # 111 with the frontend-support patch: GET /auth/me/access and GET /admin/patients/{patient_id}/login.
++        assert len(census) == 111, census
+         assert all(path and path.startswith("/") for path, _ in census), census
+         assert all(methods for _, methods in census), census
+ 
+diff --git a/clinical/tests/test_w139_remaining_w132_items.py b/clinical/tests/test_w139_remaining_w132_items.py
+index 530d0fa..53fd952 100644
+--- a/clinical/tests/test_w139_remaining_w132_items.py
++++ b/clinical/tests/test_w139_remaining_w132_items.py
+@@ -255,6 +255,8 @@ AUTHENTICATED_STAFF_ROUTES = (
+     ("GET", f"/review/reports/{_UNKNOWN_UUID}/signoff-state", None),
+     ("GET", "/auth/me", None),
+     ("GET", "/auth/me/signing-identity", None),
++    ("GET", "/auth/me/access", None),
++    ("GET", f"/admin/patients/{_UNKNOWN_UUID}/login", None),
+     ("POST", f"/review/reports/{_UNKNOWN_UUID}/approval", None),
+     ("POST", f"/review/reports/{_UNKNOWN_UUID}/release", None),
+     # Overnight sprint (RPT-06 / RPT-21 / RPT-11 / RPT-01): nine more staff routes on the review surface.
+@@ -1785,7 +1787,7 @@ class TestEveryStaffRefusalIsOnePairOnEveryRouteIncludingLogout:
+         # 80 (RPT-13): the audit-only read of a retracted report's original artefact.
+         # 89 (HOSPITAL ONBOARDING, migration 0024, WP4): the nine invitation / directory / activity / profile / identity probes above.
+         # 91 (ONB-53, option C): `GET` and `PUT /admin/organisation/retention-policy`.
+-        assert len(AUTHENTICATED_STAFF_ROUTES) == 91, "a staff route left the list without being probed"
++        assert len(AUTHENTICATED_STAFF_ROUTES) == 93, "a staff route left the list without being probed"
+         assert any(path.startswith("/auth/logout") for _, path, _ in AUTHENTICATED_STAFF_ROUTES), (
+             "the logout route left the list -- it is the entire reason this class exists"
+         )
+@@ -1818,7 +1820,8 @@ class TestEveryStaffRefusalIsOnePairOnEveryRouteIncludingLogout:
+         # 608 from AUTH-14's six credential-lifecycle staff routes (76 x 8); 632 with AUTH-15's three Administrator routes (79 x 8); 640 with RPT-13's audit-only read route (80 x 8).
+         # 712 with HOSPITAL ONBOARDING's nine staff probes (89 x 8; extended, never loosened).
+         # 728 with ONB-53 (option C): the two retention-policy probes (91 x 8).
+-        assert len(observed) == 8 * len(AUTHENTICATED_STAFF_ROUTES) == 728, observed
++        # 744 with the frontend-support patch: two more probed staff routes (93 x 8).
++        assert len(observed) == 8 * len(AUTHENTICATED_STAFF_ROUTES) == 744, observed
+         assert len(set(observed.values())) == 1, {k: (s, b[:120]) for k, (s, b) in observed.items()}
+         assert set(observed.values()) == {THE_REFUSAL}, observed
+ 
+diff --git a/clinical/tests/test_w155_patient_administration.py b/clinical/tests/test_w155_patient_administration.py
+index 4177277..5d4e378 100644
+--- a/clinical/tests/test_w155_patient_administration.py
++++ b/clinical/tests/test_w155_patient_administration.py
+@@ -1094,12 +1094,14 @@ class TestThePatientIdentifierIsNeverAnAuthorityClaim:
+ 
+     def test_the_twin_the_scan_finds_one_where_one_exists(self):
+         """Standing Rule 4, and it is not a synthetic probe: the SAME scan
+-        over the administrative module finds exactly the two handlers that
++        over the administrative module finds exactly the handlers that
+         legitimately name a patient target."""
+         found = self._identity_parameters(ADMIN_MODULE.read_text(encoding="utf-8"))
+         assert found == {
+             "enrol_patient_login": ["patient_id"],
+             "set_patient_login_disabled": ["patient_login_id"],
++            # frontend-support patch: an Administrator-only READ of one patient's portal-login status.
++            "read_patient_login_status": ["patient_id"],
+         }, found
+ 
+     def test_a_patient_cannot_name_another_patient_through_the_portal(self, client, seeded):
+diff --git a/clinical/tests/test_w157_laboratory_reachability.py b/clinical/tests/test_w157_laboratory_reachability.py
+index 74d0cdd..746ea38 100644
+--- a/clinical/tests/test_w157_laboratory_reachability.py
++++ b/clinical/tests/test_w157_laboratory_reachability.py
+@@ -1790,7 +1790,7 @@ class TestTheRouteCensusGrewByExactlyTwo:
+         # 107 with HOSPITAL ONBOARDING (migration 0024, WP4): thirteen routes (four token routes on `auth_endpoints.py`, nine Administrator routes on `admin_endpoints.py` and
+         # the new `onboarding_endpoints.py`), each declared by name in `test_w132_structural_guards.py::TestTheRouteCensus` (extended, never loosened).
+         # 109 with ONB-53 (option C): `GET` and `PUT /admin/organisation/retention-policy` on `admin_endpoints.py`, a module already in the set.
+-        assert len(served_routes(app)) == 109, served_routes(app)
++        assert len(served_routes(app)) == 111, served_routes(app)  # +2: frontend-support patch
+         sites = {path for path, _ in _call_sites("_release_report")}
+         assert sites & modules == set(), sites
+         # The needle's single origin, proved rather than asserted.

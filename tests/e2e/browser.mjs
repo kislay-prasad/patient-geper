@@ -5,12 +5,14 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-const DEV = process.env.GEPER_DEV_DIR ?? "/home/user/geper-dev", UI = process.env.UI ?? "http://127.0.0.1:5173", OUT = "docs/screenshots";
+const DEV = process.env.GEPER_DEV_DIR ?? "/home/user/geper-dev", UI = process.env.UI ?? "http://127.0.0.1:5173", OUT = process.env.OUT ?? "docs/screenshots";
 const seed = JSON.parse(readFileSync(`${DEV}/seed.json`, "utf8"));
 const b32 = (s) => { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; for (const c of s.replace(/=+$/, "")) bits += A.indexOf(c).toString(2).padStart(5, "0"); const o = []; for (let i = 0; i + 8 <= bits.length; i += 8) o.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(o); };
 const totp = (secret, step) => { const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(step)); const h = createHmac("sha1", b32(secret)).update(buf).digest(); const o = h[19] & 15; return String(((h[o] & 127) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1e6).padStart(6, "0"); };
 const apiProblems = [];
 const watch = (page) => page.on("response", (r) => { const u = new URL(r.url()); if (/^\/(auth|clinic|admin|portal|lab|review|exceptions)\b/.test(u.pathname) && !u.pathname.startsWith("/app/") && (r.status() >= 500 || r.status() === 404) && u.pathname !== "/auth/me/access" && !/\/admin\/patients\/[^/]+\/login$/.test(u.pathname)) apiProblems.push(`${r.status()} ${r.request().method()} ${u.pathname}`); });
+// The backend caps live sessions per login, so every session the run opens is signed out through the UI.
+const signOut = async (page) => { const b = page.getByRole("button", { name: /sign out/i }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(600); } };
 const results = []; const ok = (name, pass, note = "") => { results.push({ name, pass, note }); console.log(pass ? "PASS" : "FAIL", name, note); };
 const browser = await chromium.launch();
 
@@ -39,7 +41,7 @@ async function staff(email, shotPrefix, pages) {
 
 const A = seed.data.A; const asha = A.patients["Asha Verma"];
 { const { ctx, page } = await staff("admin@org-a.geper.test", "admin", [
-  ["hospital/dashboard", "dashboard", (t) => /Recent organisation activity/.test(t) && /Not available to your role/.test(t)], ["hospital/patients", "patients-403", (t) => /do not have permission/i.test(t) && !/Meera Nair/.test(t)], ["hospital/staff", "staff", (t) => /admin@org-a/.test(t) && !/org-b/.test(t)], ["hospital/staff/invitations", "invitations"], ["hospital/organisation", "organisation"],
+  ["hospital/dashboard", "dashboard", (t) => /Recent organisation activity/.test(t) && (/Role information unavailable/.test(t) ? /Not available to your role/.test(t) : !/Registered patients/.test(t) && /Signed in as: Administrator/.test(t) && !/\nPatients\n/.test(t) && !/\nLaboratory\n/.test(t))], ["hospital/patients", "patients-403", (t) => /do not have permission/i.test(t) && !/Meera Nair/.test(t)], ["hospital/staff", "staff", (t) => /admin@org-a/.test(t) && !/org-b/.test(t)], ["hospital/staff/invitations", "invitations"], ["hospital/organisation", "organisation"],
   ["hospital/activity", "activity"], ["hospital/audit", "audit"], ["hospital/lab/queue", "lab-queue"], ["hospital/lab/failed", "lab-failed"], ["hospital/orders", "orders"], ["hospital/reports", "reports"] ]);
   // cross-org URL must not reveal the other org's patient
   await page.goto(`${UI}/app/hospital/patients/${seed.data.B.patients["Meera Nair"]}`); await page.waitForLoadState("networkidle");
@@ -56,15 +58,15 @@ const A = seed.data.A; const asha = A.patients["Asha Verma"];
   ok("sign out returns to the login page", /login/.test(page.url()));
   await page.goto(`${UI}/app/hospital/patients`); await page.waitForLoadState("networkidle");
   ok("after sign out a protected page redirects to login", /login/.test(page.url()));
-  await ctx.close(); }
+  await signOut(page); await ctx.close(); }
 
 { const { ctx, page } = await staff("orderer@org-a.geper.test", "orderer", [
   ["hospital/dashboard", "dashboard", (t) => /Registered patients/.test(t) && !/Recent organisation activity/.test(t) || /Recent organisation activity/.test(t)],
   ["hospital/patients", "patients", (t) => /Asha Verma/.test(t) && /Rohan Iyer/.test(t) && !/Meera Nair/.test(t)],
   [`hospital/patients/${asha}`, "patient-profile", (t) => /Asha Verma/.test(t)], ["hospital/patients/register", "register"], ["hospital/orders", "orders", (t) => /Asha|order/i.test(t)] ]);
   await page.goto(`${UI}/app/hospital/patients/${asha}/consents`); await page.waitForLoadState("networkidle"); await page.screenshot({ path: `${OUT}/orderer-consents.png`, fullPage: true });
-  await ctx.close(); }
-{ const { ctx, page } = await staff("lab@org-a.geper.test", "lab", [["hospital/dashboard", "dashboard", (t) => /QC failed/.test(t) && /Awaiting QC/.test(t)], ["hospital/lab/queue", "workspace"], ["hospital/patients", "patients-forbidden", (t) => /not permitted|permission|don.t have|forbidden/i.test(t)]]); await ctx.close(); }
+  await signOut(page); await ctx.close(); }
+{ const { ctx, page } = await staff("lab@org-a.geper.test", "lab", [["hospital/dashboard", "dashboard", (t) => /QC failed/.test(t) && /Awaiting QC/.test(t) && (/Role information unavailable/.test(t) || (!/\nStaff\n/.test(t) && !/\nAudit\n/.test(t) && !/\nPatients\n/.test(t) && /Signed in as: Lab technician/.test(t)))], ["hospital/lab/queue", "workspace"], ["hospital/patients", "patients-forbidden", (t) => /not permitted|permission|don.t have|forbidden/i.test(t)]]); await signOut(page); await ctx.close(); }
 
 // Patient portal through the real login form
 { const p = seed.portal[0];
@@ -82,7 +84,7 @@ const A = seed.data.A; const asha = A.patients["Asha Verma"];
   // A patient browsing to a staff route must be sent to staff login, not see patient data in staff UI
   await page.goto(`${UI}/app/hospital/patients`); await page.waitForLoadState("networkidle");
   ok("patient session cannot open the staff patient directory", /login/.test(page.url()) || !/Asha Verma/.test(await page.locator("main").innerText().catch(() => "")));
-  await ctx.close(); }
+  await signOut(page); await ctx.close(); }
 
 await browser.close();
 ok("no unexpected 404/5xx API responses during the whole run", apiProblems.length === 0, [...new Set(apiProblems)].join(" | "));
