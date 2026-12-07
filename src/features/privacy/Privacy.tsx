@@ -15,7 +15,7 @@ export function Privacy() {
       <PageHeader title="Privacy & consent" intro="The consent your hospital has recorded for you, and how this portal handles your information." />
       <Gate load={load}>
         {([consents, account]) => (
-          <>
+          <div className="split">
             <Card title="Consent records">
               {consents.length === 0 ? <p className="muted">No consent records are shown for you.</p> : (
                 <ul className="list">
@@ -38,11 +38,11 @@ export function Privacy() {
               <p>You can't change consent online. Contact {account.organisation_name}, who will explain what withdrawing would mean for your testing and record your decision.</p>
               <HospitalContact account={account} />
             </Notice>
-          </>
+          </div>
         )}
       </Gate>
       <Card title="How this portal handles your information">
-        <ul>
+        <ul className="bullets">
           <li>You see only your own records, after signing in.</li>
           <li>The portal does not keep your records or password in your browser's storage, and asks the browser not to cache them.</li>
           <li>It contains no advertising or analytics.</li>

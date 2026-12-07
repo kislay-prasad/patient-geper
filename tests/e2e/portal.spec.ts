@@ -190,6 +190,98 @@ test("keyboard: skip link and visible focus", async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe("none");
 });
 
+test("small phone width: nothing scrolls sideways, and the menu opens, closes and navigates", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  await check(page, "dashboard-320");
+  const menu = page.getByRole("button", { name: "Menu" });
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await check(page, "menu-320");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toBeFocused();
+  for (const label of ["My tests", "My reports", "Timeline", "Privacy & consent", "Settings"]) {
+    await nav(page, label);
+    await h1(page, label);
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await check(page, `${label.toLowerCase().replace(/[^a-z]+/g, "-")}-320`);
+  }
+});
+
+test("every warning on the dashboard leads to its own record", async ({ page }) => {
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  const links = page.getByRole("region", { name: /Needs your attention/ }).getByRole("link");
+  await expect(links).toHaveCount(3);
+  const targets = await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+  expect(new Set(targets).size).toBe(3);
+  for (const target of targets) {
+    await page.goto(target);
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(/not found|not available/i);
+  }
+});
+
+test("clicking every test and report link opens a page", async ({ page }) => {
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  for (const [list, section] of [["My tests", "tests"], ["My reports", "reports"]]) {
+    await nav(page, list);
+    await h1(page, list);
+    const links = page.getByRole("main").locator(`a[href^="/app/portal/${section}/"]`);
+    await expect(links.first()).toBeVisible();
+    const count = await links.count();
+    for (let i = 0; i < count; i++) {
+      // clicked, not typed into the address bar: this is what fetches the page's code
+      const href = await links.nth(i).getAttribute("href");
+      await links.nth(i).click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await nav(page, list);
+      await h1(page, list);
+    }
+  }
+});
+
+test("a page whose code cannot be fetched says so instead of going blank", async ({ page }) => {
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  await page.route("**/assets/TestDetail-*.js", (r) => r.abort());
+  await nav(page, "My tests");
+  await page.getByRole("link", { name: "Hearing Loss Panel" }).click();
+  await expect(page.getByRole("alert")).toContainText("This page couldn't be opened");
+  await check(page, "page-failed");
+  await nav(page, "My reports"); // the rest of the portal still works
+  await h1(page, "My reports");
+  await page.unroute("**/assets/TestDetail-*.js");
+  await nav(page, "My tests");
+  await page.getByRole("link", { name: "Hearing Loss Panel" }).click();
+  await page.getByRole("button", { name: "Reload the page" }).click();
+  await h1(page, "Hearing Loss Panel");
+  problems = []; // the failure was the point of this test, and the browser reports it
+});
+
+test("sign-in shows the pencil title and tagline, writes it once, and respects reduced motion", async ({ page }) => {
+  const unwritten = () => page.locator(".gfp-ink path").evaluateAll((all) => all.filter((p) => getComputedStyle(p).visibility !== "visible" || Math.abs(parseFloat(getComputedStyle(p).strokeDashoffset)) > 0.01).length);
+  await page.goto("/app/portal/login");
+  const title = page.getByRole("img", { name: "MY GE FILE" });
+  await expect(title).toBeVisible();
+  await expect(page.getByText("Your genetic tests and reports, in one place.")).toBeVisible();
+  await expect(page.getByText(/Follow each stage|once they are approved|consent your hospital has recorded/)).toHaveCount(0);
+  await expect.poll(unwritten, { timeout: 6000 }).toBe(0);
+  const box = (await title.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(656 / 160, 1); // never stretched
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await check(page, "login-pencil");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(title).toBeVisible();
+  expect(await unwritten()).toBe(0);
+});
+
 test("no staff area exists", async ({ page }) => {
   for (const path of ["/app/hospital", "/app/login", "/app/admin"]) {
     await page.goto(path);

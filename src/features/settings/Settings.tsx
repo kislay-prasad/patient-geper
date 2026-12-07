@@ -14,6 +14,8 @@ export function Settings() {
   return (
     <>
       <PageHeader title="Settings" intro="Your account and security." />
+      <div className="split">
+      <div className="stack">
       <Gate load={load}>
         {(account) => (
           <Card title="Account">
@@ -26,6 +28,8 @@ export function Settings() {
         <p className="muted">After changing your password you will be asked to sign in again.</p>
         <PasswordForm />
       </Card>
+      </div>
+      <div className="stack">
       <Card title="This session">
         <p>You are signed in on this device. The session ends by itself after a period without activity.</p>
         <button type="button" className="btn" onClick={() => setConfirming(true)}>Sign out of this device</button>
@@ -33,6 +37,8 @@ export function Settings() {
       <Card title="Privacy">
         <p><Link to="/portal/privacy">Privacy and consent</Link></p>
       </Card>
+      </div>
+      </div>
       <ConfirmDialog open={confirming} title="Sign out?" confirmLabel="Sign out" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void signOut(); }}>
         <p>You will need your email address and password to sign in again.</p>
       </ConfirmDialog>

@@ -36,13 +36,26 @@ Words used below: **Tested** = implemented and covered by a test that was run; *
 See [testing](PATIENT_PORTAL_TESTING.md) for commands. Re-run against the final backend code:
 
 - Type check and production build pass
-- Unit and component: 62 passed
+- Unit and component: 68 passed
 - Integration and security: 28 passed, 1 skipped; the skipped rate-limit test passed separately
-- Browser (desktop, tablet, Pixel 7 emulation): 30 passed, including a real PDF download; axe found no violations
+- Browser (desktop, tablet, Pixel 7 emulation, and a 320px width): 45 passed, including a real PDF download; axe found no
+  violations on the screens checked
+- No linter is configured for the portal, so no lint result exists
 - `npm audit`: 0 known vulnerabilities
 
 One browser test had a timing race (it could read the page being left) that made it fail on two of three sizes in a run
 on a busy machine. The test was corrected; the application was not changed.
+
+## Interface refinement
+
+- Redesigned layout, navigation, dashboard, progress tracker, lists, timeline and sign-in. No API call, authentication,
+  ownership rule or PDF code changed
+- A page that fails to load now says so and offers a reload instead of leaving the screen blank
+- The sign-in page writes "MY GE FILE" in pencil (ported from GEPER Ad Studio). It writes once and stays; with reduced
+  motion it is shown complete
+- Open: a test whose report was withdrawn still reads "In progress", because the backend does not say which test a
+  withdrawn report belongs to. The timeline has no paging. There is no hospital logo or name on the sign-in page: the
+  hospital is not known before sign-in
 
 ## Backend results
 

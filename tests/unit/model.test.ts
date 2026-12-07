@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Test } from "../../src/types/api";
 import { firstName, formatDate, shortRef } from "../../src/utils/format";
-import { buildTimeline, lastUpdate, matchesFilter, progress, recordNotices, reportStatus, searchTests, sortTests, testStatus, versionChain } from "../../src/utils/model";
+import { buildTimeline, lastUpdate, matchesFilter, progress, recordNotices, reportStatus, searchTests, sortTests, standing, testStatus, versionChain } from "../../src/utils/model";
 import { viewStages } from "../../src/utils/stages";
 import { detail, order, REPORT_1, REPORT_2, report1, report2, stages, versions } from "./fixtures";
 
@@ -84,5 +84,18 @@ describe("timeline and formatting", () => {
     expect(formatDate("1990-02-03")).toBe("3 Feb 1990");
     expect(formatDate("not a date")).toBe("not a date");
     expect(firstName("  Test   Person ")).toBe("Test");
+  });
+});
+
+describe("where a test stands", () => {
+  it("asks the patient to act only when the records call for it", () => {
+    expect(standing(make({ stages: stages({ qc: "failed" }) }))).toMatchObject({ where: "Stopped at the quality check", needsAction: true });
+    expect(standing(make({ stages: stages({ qc: "in_progress", analysis: "not_started", review: "not_started", report: "not_started" }) }))).toMatchObject({ where: "Current step: Quality check", needsAction: false });
+    expect(standing(make({ stages: stages({ order: "cancelled" }) }))).toMatchObject({ needsAction: false, action: "No further steps will happen." });
+  });
+
+  it("names the last completed step, and invents no current one", () => {
+    expect(standing(make({ stages: stages({ qc: "not_started", analysis: "not_started", review: "not_started", report: "not_started" }) })).where).toBe("Last completed step: Sample");
+    expect(standing(make({ stages: [] })).where).toBe("Status not available");
   });
 });

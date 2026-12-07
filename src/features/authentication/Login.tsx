@@ -4,6 +4,7 @@ import { Logo, Loading, Notice } from "../../components/common/ui";
 import { ApiError, errorMessage } from "../../services/api-client";
 import { auth } from "../../services/auth";
 import type { OrganisationChoice } from "../../types/api";
+import { GeFilePencil } from "./GeFilePencil";
 import { useSession } from "./session";
 
 export const REFUSED = "We couldn't sign you in. Check your email and password. After several failed attempts an account is locked for a while: wait before trying again, or contact your hospital.";
@@ -47,7 +48,11 @@ export function Login() {
   const restart = () => { setChoices(null); setOrgId(""); setError(null); };
 
   return (
-    <main className="auth-page">
+    <main className="auth-page with-about">
+      <div className="auth-about">
+        <GeFilePencil />
+        <p className="auth-headline">Your genetic tests and reports, in one place.</p>
+      </div>
       <div className="auth-card">
         <div className="auth-brand">
           <Logo size={88} />
@@ -64,9 +69,9 @@ export function Login() {
             {error && <div ref={errorRef} tabIndex={-1}><Notice tone="danger">{error}</Notice></div>}
 
             <label htmlFor="email">Email address</label>
-            <input id="email" type="email" autoComplete="username" value={email} maxLength={320} required onChange={(e) => { setEmail(e.target.value); if (choices) restart(); }} />
+            <input id="email" type="email" autoComplete="username" value={email} maxLength={320} required aria-invalid={error !== null && !email.trim() ? true : undefined} onChange={(e) => { setEmail(e.target.value); if (choices) restart(); }} />
             <label htmlFor="password">Password</label>
-            <input id="password" type="password" autoComplete="current-password" value={password} maxLength={1024} required onChange={(e) => { setPassword(e.target.value); if (choices) restart(); }} />
+            <input id="password" type="password" autoComplete="current-password" value={password} maxLength={1024} required aria-invalid={error !== null && !password ? true : undefined} onChange={(e) => { setPassword(e.target.value); if (choices) restart(); }} />
 
             {choices && (
               <fieldset>

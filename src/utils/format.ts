@@ -15,6 +15,11 @@ export function formatDateTime(iso: string): string {
   return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
 /** A short reference a patient can quote. */
 export const shortRef = (id: string) => id.replace(/-/g, "").slice(0, 8).toUpperCase();
 

@@ -1,11 +1,12 @@
 import { Link, useParams } from "react-router-dom";
-import { Badge, Card, Empty, Facts, Gate, PageHeader } from "../../components/common/ui";
+import { Icon } from "../../components/common/Icon";
+import { BackLink, Badge, Card, Empty, Facts, Gate, PageHeader } from "../../components/common/ui";
 import { StageTracker } from "../../components/tests/StageTracker";
 import { useLoad } from "../../hooks/useLoad";
 import { reports as reportsApi } from "../../services/reports";
 import { getTests } from "../../services/tests";
 import { formatDate, shortRef } from "../../utils/format";
-import { isStanding, isWithdrawn, newestFirst, reportStatus, testName, testStatus } from "../../utils/model";
+import { isStanding, isWithdrawn, newestFirst, reportStatus, standing, testName, testStatus } from "../../utils/model";
 import { stageState } from "../../utils/stages";
 
 const date = (d: string | null | undefined) => (d ? formatDate(d) : null);
@@ -17,12 +18,13 @@ export function TestDetail() {
 
   return (
     <>
-      <p><Link to="/portal/tests">← All tests</Link></p>
+      <BackLink to="/portal/tests">All tests</BackLink>
       <Gate load={load}>
         {([tests, reportList, versions]) => {
           const t = tests.find((x) => x.order_id === orderId);
-          if (!t) return (<><PageHeader title="Test not found" /><Empty title="We couldn't find that test"><p>It may not belong to your account.</p></Empty></>);
+          if (!t) return (<><PageHeader title="Test not found" /><Empty title="We couldn't find that test" icon="test"><p>It may not belong to your account.</p></Empty></>);
           const status = testStatus(t);
+          const now = standing(t);
           const mine = newestFirst(reportList.filter(isStanding).filter((r) => r.order_id === t.order_id));
           const dates: Array<[string, string | null]> = [
             ["Ordered", date(t.created_at)],
@@ -37,10 +39,19 @@ export function TestDetail() {
               <PageHeader title={testName(t)} intro={`Test reference ${shortRef(t.order_id)}`}>
                 <Badge tone={status.tone}>{status.label}</Badge>
               </PageHeader>
-              <p className="lead">{status.description}</p>
+              <div className={`summary summary-${status.tone}`}>
+                <Icon name={now.needsAction ? "alert" : "info"} />
+                <div>
+                  <p className="standing">{now.where}</p>
+                  <p>{status.description}</p>
+                  {status.key !== "cancelled" && !now.needsAction && <p className="muted">{now.action}</p>}
+                </div>
+              </div>
+              <div className="split">
               <Card title="Progress">
                 <StageTracker order={t} />
               </Card>
+              <div className="stack">
               <Card title="Dates">
                 <Facts items={dates} />
               </Card>
@@ -69,6 +80,8 @@ export function TestDetail() {
                   </ul>
                 )}
               </Card>
+              </div>
+              </div>
             </>
           );
         }}

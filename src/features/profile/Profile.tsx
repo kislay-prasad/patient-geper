@@ -11,7 +11,7 @@ export function Profile() {
       <PageHeader title="Profile" intro="The details your hospital holds for you." />
       <Gate load={load}>
         {([me, account]) => (
-          <>
+          <div className="split">
             <Card title="Your details">
               <Facts items={[
                 ["Full name", me.name],
@@ -25,7 +25,7 @@ export function Profile() {
               <p>You can't edit these details online. Please contact {account.organisation_name} to correct them.</p>
               <HospitalContact account={account} />
             </Notice>
-          </>
+          </div>
         )}
       </Gate>
     </>

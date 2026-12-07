@@ -127,15 +127,28 @@ export function buildTimeline(tests: Test[], reportList: Report[], versions: Rep
   return events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
-export interface RecordNotice { key: string; tone: "warn" | "danger"; title: string; text: string; to: string }
+/** Where a test stands and whether the patient is asked to do something, from the stage states alone. No estimates. */
+export function standing(o: Test): { where: string; action: string; needsAction: boolean } {
+  const stages = viewStages(o);
+  const current = stages.find((s) => s.tone === "active");
+  const done = [...stages].reverse().find((s) => s.tone === "done");
+  if (isCancelled(o)) return { where: "This test was cancelled", action: "No further steps will happen.", needsAction: false };
+  if (isQcFailed(o)) return { where: "Stopped at the quality check", action: "Please contact your hospital about your sample.", needsAction: true };
+  if (stageState(o, "report") === "completed") return { where: "Report released", action: "Your report is listed under reports for this test.", needsAction: false };
+  const where = current ? `Current step: ${current.label}` : done ? `Last completed step: ${done.label}` : "Status not available";
+  return { where, action: "The portal has nothing for you to do at this step.", needsAction: false };
+}
+
+export type NoticeKind = "qc" | "withdrawn" | "retracted" | "newer";
+export interface RecordNotice { key: string; kind: NoticeKind; ref: string; tone: "warn" | "danger"; title: string; text: string; to: string }
 /** Things the patient should not miss, read from their own records. Not a notification service (there is none). */
 export function recordNotices(tests: Test[], reportList: Report[], versions: ReportVersion[]): RecordNotice[] {
   const out: RecordNotice[] = [];
-  for (const t of tests) if (isQcFailed(t) && !isCancelled(t)) out.push({ key: `q-${t.order_id}`, tone: "danger", title: "A sample did not pass the quality check", text: "Please contact your hospital.", to: `/portal/tests/${t.order_id}` });
+  for (const t of tests) if (isQcFailed(t) && !isCancelled(t)) out.push({ key: `q-${t.order_id}`, kind: "qc", ref: shortRef(t.order_id), tone: "danger", title: "A sample did not pass the quality check", text: "Please contact your hospital.", to: `/portal/tests/${t.order_id}` });
   for (const r of reportList) {
-    if (isWithdrawn(r)) out.push({ key: `w-${r.report_id}`, tone: "danger", title: "A report was withdrawn", text: "It is no longer valid. Please do not rely on it.", to: `/portal/reports/${r.report_id}` });
-    else if (r.is_retracted) out.push({ key: `t-${r.report_id}`, tone: "danger", title: "A report was retracted", text: "Please do not rely on it.", to: `/portal/reports/${r.report_id}` });
+    if (isWithdrawn(r)) out.push({ key: `w-${r.report_id}`, kind: "withdrawn", ref: shortRef(r.report_id), tone: "danger", title: "A report was withdrawn", text: "It is no longer valid. Please do not rely on it.", to: `/portal/reports/${r.report_id}` });
+    else if (r.is_retracted) out.push({ key: `t-${r.report_id}`, kind: "retracted", ref: shortRef(r.report_id), tone: "danger", title: "A report was retracted", text: "Please do not rely on it.", to: `/portal/reports/${r.report_id}` });
   }
-  for (const v of versions) if (v.superseded_by_report_id && !v.is_retracted) out.push({ key: `s-${v.report_id}`, tone: "warn", title: "A report has a newer version", text: "The newer version replaces the earlier one.", to: `/portal/reports/${v.superseded_by_report_id}` });
+  for (const v of versions) if (v.superseded_by_report_id && !v.is_retracted) out.push({ key: `s-${v.report_id}`, kind: "newer", ref: shortRef(v.report_id), tone: "warn", title: "A report has a newer version", text: "The newer version replaces the earlier one.", to: `/portal/reports/${v.superseded_by_report_id}` });
   return out;
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Badge, Empty, Gate, PageHeader } from "../../components/common/ui";
+import { StageMeter } from "../../components/tests/StageTracker";
 import { useLoad } from "../../hooks/useLoad";
 import { reports as reportsApi } from "../../services/reports";
 import { getTests } from "../../services/tests";
@@ -24,13 +25,13 @@ export function TestList() {
       <PageHeader title="My tests" intro="Every test your hospital has ordered for you." />
       <Gate load={load}>
         {([tests, reportList]) => {
-          if (!tests.length) return <Empty title="No tests yet"><p>Your tests will appear here once your hospital creates an order.</p></Empty>;
+          if (!tests.length) return <Empty title="No tests yet" icon="test"><p>Your tests will appear here once your hospital creates an order.</p></Empty>;
           const found = sortTests(searchTests(tests.filter((t) => matchesFilter(t, filter)), query), sort, reportList);
           const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
           const current = Math.min(page, pages - 1);
           return (
             <>
-              <div className="toolbar">
+              <div className="card toolbar">
                 <div>
                   <label htmlFor="search">Search by name or reference</label>
                   <input id="search" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} />
@@ -66,7 +67,8 @@ export function TestList() {
                           </div>
                           <Badge tone={status.tone}>{status.label}</Badge>
                         </div>
-                        <p>{p.done} of {p.total} steps completed · {hasReport ? "Report available" : "No report available"}</p>
+                        <StageMeter order={t} />
+                        <p className="muted">{p.done} of {p.total} steps completed · {hasReport ? "Report available" : "No report available"}</p>
                       </li>
                     );
                   })}

@@ -7,7 +7,7 @@ export function Trends() {
   return (
     <>
       <PageHeader title="Health trends" intro="Measurements over time." />
-      <Empty title="Health trends are not available yet">
+      <Empty title="Health trends are not available yet" icon="trend">
         <p>The portal does not receive any measurements that could be compared over time, so there is nothing to chart.</p>
         <p>This is not a statement about your health. For your test and report history, see your <Link to="/portal/timeline">timeline</Link>.</p>
       </Empty>

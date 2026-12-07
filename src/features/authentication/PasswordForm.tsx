@@ -43,7 +43,7 @@ export function PasswordForm() {
   const field = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string, hint?: string) => (
     <>
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="password" value={value} autoComplete={autoComplete} maxLength={1024} required aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => set(e.target.value)} />
+      <input id={id} type="password" value={value} autoComplete={autoComplete} maxLength={1024} required aria-invalid={error !== null && !value ? true : undefined} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => set(e.target.value)} />
       {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
     </>
   );

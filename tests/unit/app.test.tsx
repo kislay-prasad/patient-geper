@@ -268,6 +268,30 @@ describe("pages", () => {
     expect(screen.queryByRole("button", { name: /withdraw/i })).toBeNull();
   });
 
+  it("lists every warning on the dashboard, each with its own named link", async () => {
+    await open("/portal/dashboard");
+    const section = await screen.findByRole("region", { name: /Needs your attention/ });
+    expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(section).getByRole("link", { name: /^View details: A report has a newer version, ref / })).toHaveAttribute("href", `/portal/reports/${REPORT_2}`);
+  });
+
+  it("the timeline states each test's present status once, not on every event", async () => {
+    await open("/portal/timeline");
+    await screen.findAllByRole("link", { name: /Synthetic Panel/ });
+    const subjects = new Set(screen.getAllByRole("link").filter((a) => /\/portal\/(tests|reports)\/./.test(a.getAttribute("href") ?? "")).map((a) => a.getAttribute("href")));
+    expect(screen.getAllByText(/^Now: /)).toHaveLength(subjects.size);
+  });
+
+  it("closes the menu with Escape and returns focus to its button", async () => {
+    await open("/portal/profile");
+    const menu = await screen.findByRole("button", { name: "Menu" });
+    await userEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toHaveFocus();
+  });
+
   it("moves focus to the content after navigating", async () => {
     await open("/portal/dashboard");
     await userEvent.click(await screen.findByRole("link", { name: "My reports" }));

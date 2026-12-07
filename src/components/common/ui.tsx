@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Loaded } from "../../hooks/useLoad";
 import type { Tone } from "../../utils/model";
+import { Icon, type IconName } from "./Icon";
 
 export function PageHeader({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
   useEffect(() => { document.title = `${title} · GEPER Patient Portal`; }, [title]);
@@ -28,15 +29,21 @@ export function Loading({ label = "Loading your information" }: { label?: string
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="notice notice-danger" role="alert">
-      <p>{message}</p>
-      {onRetry && <button type="button" className="btn" onClick={onRetry}>Try again</button>}
+      <Icon name="alert" />
+      <div>
+        <p>{message}</p>
+        {onRetry && <button type="button" className="btn" onClick={onRetry}>Try again</button>}
+      </div>
     </div>
   );
 }
 
+const NOTICE_ICON = { info: "info", warn: "alert", danger: "alert", success: "check" } as const;
+
 export function Notice({ tone = "info", title, children }: { tone?: "info" | "warn" | "danger" | "success"; title?: string; children?: ReactNode }) {
   return (
     <div className={`notice notice-${tone}`} role={tone === "danger" ? "alert" : tone === "success" ? "status" : undefined}>
+      <Icon name={NOTICE_ICON[tone]} />
       <div>
         {title && <p className="notice-title">{title}</p>}
         {children}
@@ -45,9 +52,10 @@ export function Notice({ tone = "info", title, children }: { tone?: "info" | "wa
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, icon = "info", children }: { title: string; icon?: IconName; children?: ReactNode }) {
   return (
     <div className="empty">
+      <div className="empty-icon"><Icon name={icon} size={24} /></div>
       <h2>{title}</h2>
       {children}
     </div>
@@ -78,6 +86,10 @@ export function Card({ title, action, children }: { title?: string; action?: { t
       {children}
     </section>
   );
+}
+
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  return <p className="back"><Link to={to}><Icon name="back" size={16} />{children}</Link></p>;
 }
 
 export function Facts({ items }: { items: Array<[string, ReactNode]> }) {
@@ -117,5 +129,5 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onCancel, 
 
 export function Logo({ size = 40 }: { size?: number }) {
   // The official GEPER mark, unaltered. Decorative here: the product name is always written beside it.
-  return <img className="logo" src={`${import.meta.env.BASE_URL}logo/geper-logo.png`} width={size} height={size} alt="" />;
+  return <img className="logo" src={`${import.meta.env.BASE_URL}logo/geper-logo.png`} width={size} height={Math.round(size * 0.64)} alt="" />;
 }
