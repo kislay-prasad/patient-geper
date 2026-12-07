@@ -215,7 +215,7 @@ describe("pages", () => {
   });
 
   it.each([
-    [404, "isn't available online"],
+    [404, "isn't ready to download"],
     [410, "has been withdrawn"],
     [503, "having a problem"],
   ])("a download answered %i explains itself and saves nothing", async (status, message) => {

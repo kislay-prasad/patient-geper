@@ -10,7 +10,7 @@ no independent security review or penetration test has been carried out.
 | Identity | Derived from the server-side session only; no client identifier is trusted | integration `security.test.ts`, backend tests |
 | Ownership and tenancy | Session-bound queries under database row-level security | same-hospital and cross-hospital isolation tests |
 | Unreleased reports | Not listed, not readable | integration |
-| Report PDF | Own released, not withdrawn reports only; bytes checked against the hash recorded at sign-off; streamed by the API, never a storage link; every request audited | backend `test_portal_report_download.py`, integration, browser |
+| Report PDF | Only an approved patient report of the patient's own released, not withdrawn report; bytes checked against the hash recorded at approval; streamed by the API, never a storage link; every request audited with the version served. Wording needs two Approvers; the report is approved by the Approver who signed the clinical report; the signed clinical report is only read | backend `test_portal_report_download.py`, integration, browser tests |
 | Session cookie | HttpOnly, Secure, SameSite=Strict, `Path=/portal` | integration, nginx check |
 | CSRF | SameSite plus server Origin check | integration |
 | Sign-in | One generic refusal; lockout; per-source throttle; fixed password-hashing work; choice offered only after the password is verified | backend `test_portal_email_login.py`, integration |
@@ -42,3 +42,11 @@ Applicable-law assessment (for example India's DPDP Act, GDPR or HIPAA, dependin
 protection impact assessment; privacy notice and lawful basis; retention and deletion rules; processor agreements;
 independent penetration test; incident response and breach notification process; access review; backup and recovery
 test; clinical safety review of patient-facing wording; accessibility conformance audit.
+
+The patient report carries the patient's name and date of birth. Those, and the text printed, are also stored in the
+`patient_reports` table (organisation-isolated, never updated, tombstoned with the report). Its "signature" is an electronic
+record of who approved it and when; it is not a cryptographic or handwritten signature.
+
+Synthetic data is kept out of real patient reports by verification records written only by an operator, an environment setting
+that defaults to production, a marker only the database owner can set, and a start-up refusal of the development switch
+(backend `clinical/data_provenance.py`, `clinical/deployment_environment.py`). A verification is a person's statement, not proof.

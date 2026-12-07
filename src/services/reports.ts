@@ -26,7 +26,7 @@ export const reports = {
   /** One report. A withdrawn one answers 410 with its notice. */
   getById: (reportId: string, signal?: AbortSignal) =>
     ownReport(() => api<Report>(reportPath(reportId), { signal, expectUnauthorized: true }), signal),
-  /** The signed report as a PDF. */
+  /** The approved patient report as a PDF. */
   async getDocument(reportId: string): Promise<{ blob: Blob; name: string }> {
     const file = await ownReport(() => apiFile(`${reportPath(reportId)}/document`, { expectUnauthorized: true }));
     return { blob: file.blob, name: file.name ?? "genetic-report.pdf" };

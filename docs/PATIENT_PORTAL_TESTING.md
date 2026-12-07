@@ -46,3 +46,9 @@ Firefox, Safari and real phones; load and performance testing; penetration testi
 ## Backend
 
 Results are recorded in [PATIENT_PORTAL_ACCEPTANCE.md](PATIENT_PORTAL_ACCEPTANCE.md).
+
+## Patient report
+
+Backend `clinical/tests/test_portal_report_download.py`: template rules, reading of the signed findings, the two-person and
+signing-approver checks, download refusals, tamper and outage cases, legal hold and retention. The wording in those tests is
+test text. No test or person has judged whether the draft wording is clinically right.

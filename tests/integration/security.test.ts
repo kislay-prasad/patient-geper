@@ -49,13 +49,17 @@ describe("isolation", () => {
     }
   });
 
-  it("downloads a signed PDF for its own patient only", async () => {
+  it("downloads an approved patient report PDF for its own patient only", async () => {
     const own = await raw(`/portal/me/reports/${seed.alex.amendment_report_id}/document`, {}, alex);
     expect(own.status).toBe(200);
     expect(own.headers.get("content-type")).toBe("application/pdf");
     expect(own.headers.get("content-disposition")).toMatch(/^attachment; filename="genetic-report-\d{4}-\d{2}-\d{2}\.pdf"$/);
     expect(own.headers.get("cache-control")).toBe("no-store");
     expect(Buffer.from(await own.arrayBuffer()).subarray(0, 5).toString()).toBe("%PDF-");
+    // released, with a signed clinical report, but no approved patient report: the clinical PDF is not offered instead
+    const unapproved = await raw(`/portal/me/reports/${seed.alex.original_report_id}/document`, {}, alex);
+    expect(unapproved.status).toBe(404);
+    expect(await unapproved.json()).toEqual({ detail: "report_document_not_available" });
     for (const cookie of ["", blair, south]) {
       for (const id of [seed.alex.original_report_id, seed.alex.amendment_report_id, seed.alex.withdrawn_report_id]) {
         expect((await raw(`/portal/me/reports/${id}/document`, {}, cookie)).status).toBe(401);

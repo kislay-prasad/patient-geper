@@ -7,20 +7,34 @@ The contracts under "Proposed" are **suggestions only**. No such endpoint exists
 
 ## Needs a human decision before it can be built
 
-### 1. A report written for patients
-**Decided and built:** patients download their released report as a PDF (product owner, 2026-12-07). This goes beyond
+### 1. The patient report: built, not approved for use
+**Decided (product owner, 2026-12-07):** patients download a patient-facing report, not the clinical PDF. This goes beyond
 `GEPER_CLINICAL_PLATFORM_SPEC.md` §16, which recommended no patient access in the first version.
 
-What is served is the **signed clinical report**, so the patient sees things the portal's screens do not show:
+**Built:** wording templates with two-person approval, a draft and approval step per report, the signed PDF, withdrawal and
+audit. Nothing reaches a patient until all of that has happened.
 
-- the signer's name and registration number, and for an amendment the reason and who amended it
-- every variant and its classification, including uncertain ones
-- wording written for laboratories, including technical notes about the pipeline
-- no patient name: the patient block reads "De-identified / Research Sample" (the backend has no approved identifier
-  format yet), so the file does not show whose it is
+**Still needed before real patients:**
 
-**Decide:** clinical and legal sign-off of this; whether a patient version is needed; a name or identifier on the PDF;
-any delay after release or a clinician discussion first. There is no switch to turn the download off per hospital.
+- Qualified clinical review of the wording. The draft in the backend's `docs/patient_report/` has had none
+- A staff screen. Approvers can only use the API today
+- A usable way to record verifications. Today it is one operator command per record, including one per patient
+- The clinical report's own release is not gated by provenance, only the patient report
+- Clinical and privacy sign-off for printing name and date of birth (the clinical report deliberately prints neither,
+  RPT-02) and for what the electronic approval record means
+- Languages and scripts: English only; a name outside Western European characters stops the report
+- Zygosity, inheritance pattern and carrier status are not in the report; a clinician should say whether they must be
+- A condition can only come from a ClinVar record that matched the variant, held in the signed results. There is no way for
+  a clinician to record one that ClinVar lacks, so such a report stays blocked
+- HGVS names and transcript appear only where the analysis recorded them
+- Every variant of the signed report is listed; nothing filters by relevance to the test's indication
+- The verification reference is a fingerprint of the content; there is no service that checks it
+- The laboratory's name and address live in the approved `frame` wording; there is no laboratory profile record or screen
+- The logo is the supplied JPEG on a near-white background; a transparent PNG or SVG would be better for other backgrounds
+- Dates are UTC calendar dates, which near midnight differ from the local date
+- No work list of released reports that still lack a patient report, and no notice to the patient when one is ready
+- Retiring a template does not withdraw reports already approved with it
+- The reconciliation of stored files checks the clinical files only, not the patient report files
 
 ### 2. Report content and findings
 There is no patient-safe content field. The pipeline's run document is unreviewed output and must not be shown.

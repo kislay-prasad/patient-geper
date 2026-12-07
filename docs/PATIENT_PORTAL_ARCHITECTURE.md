@@ -50,3 +50,10 @@ The browser's cookie is the only credential; script cannot read it. Nothing is w
 - **References** shown to patients are the first eight characters of an id, for quoting on the phone. They are not
   guaranteed unique and the hospital system may not be searchable by them.
 - **No inline styles,** so the content security policy can forbid them.
+
+## Patient report
+
+The portal only downloads. The backend makes the file: `clinical/patient_report.py` (rules and PDF), tables
+`patient_report_templates` and `patient_reports` (migration 0026), staff routes under `/review`. Findings are read from the
+stored, hash-checked **signed** results; wording comes from approved templates; the PDF is made once, at approval, and stored
+in the immutable store under `patient/`. The signed clinical report is not changed.

@@ -11,13 +11,13 @@ It has **not** been deployed to staging or production and is not claimed to be p
 - Sign in with e-mail and password (a patient registered at two hospitals chooses which, after the password is checked)
 - Forced replacement of an assigned password, password change, sign-out
 - Dashboard, test list with search/filter/sort, six-stage progress for each test
-- Released reports: PDF download of the signed report, amendment history and withdrawal notices
+- Released reports: PDF download of the approved patient report (plain language), amendment history and withdrawal notices
 - Timeline of recorded events
 - Read-only profile and consent records
 
 ## What it does not do
 
-No findings shown on screen (they are in the PDF), no health-trend charts (the page says there is no data), no profile editing, no consent
+No findings shown on screen (they are in the patient report PDF), no health-trend charts (the page says there is no data), no profile editing, no consent
 withdrawal, no forgotten-password e-mail, no notifications. Reasons: [docs/PATIENT_PORTAL_BACKEND_GAPS.md](docs/PATIENT_PORTAL_BACKEND_GAPS.md).
 
 ## Install and run

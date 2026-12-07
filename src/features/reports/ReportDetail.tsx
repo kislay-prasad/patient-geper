@@ -74,9 +74,10 @@ export function ReportDetail() {
       {!isWithdrawn(report) && (
         <Card title="Your report">
           <p>
-            This is the signed report from the laboratory. It is written for doctors, so ask your doctor or{" "}
-            {account.organisation_name} to explain what it means for you.
+            The download is your patient report: your results in everyday language, once a clinician has approved it. Ask your
+            doctor or {account.organisation_name} to talk through what it means for you.
           </p>
+          <p>You can also ask your healthcare provider for the full clinical report, subject to your access rights and their policy.</p>
           <DownloadReport key={report.report_id} reportId={report.report_id} />
           <HospitalContact account={account} />
         </Card>

@@ -3,4 +3,4 @@ dist
 *.local
 test-results
 playwright-report
-.dev-stack
+.dev-stack*

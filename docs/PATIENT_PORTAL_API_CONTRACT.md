@@ -28,7 +28,7 @@ Cookie `clinical_patient_session`: `HttpOnly; Secure; SameSite=Strict; Path=/por
 | `/portal/me/test-details` (**new**) | `[{order_id, test_name, sample_received_at, quality_checked_at, analysis_completed_at}]` |
 | `/portal/me/reports` | released reports `{report_id, order_id, released_at, is_retracted}` or `{status:"withdrawn", report_id, released_at, withdrawn_at, notice}` |
 | `/portal/me/reports/{report_id}` | one of the above; withdrawn answers 410 with the notice |
-| `/portal/me/reports/{report_id}/document` (**new**) | the signed full report, `application/pdf`, as an attachment · 401 not the patient's own released report · 404 `report_document_not_available` · 410 withdrawn notice · 503 `report_document_temporarily_unavailable` |
+| `/portal/me/reports/{report_id}/document` (**new**) | the approved **patient report**, `application/pdf`, as an attachment · 401 not the patient's own released report · 404 `report_document_not_available` (no approved patient report; the clinical PDF is never offered instead) · 410 withdrawal notice · 503 `report_document_temporarily_unavailable` |
 | `/portal/me/trends` | `[{report_id, order_id, released_at, amends_report_id, superseded_by_report_id, is_retracted}]` |
 | `/portal/me/consents` (**new**) | `[{scope, recorded_at, withdrawn_at, status:"active"|"withdrawn"|"replaced"}]` |
 
@@ -49,3 +49,19 @@ The genome routes (`/portal/me/genome/*`) are not used.
 
 Portal responses now carry `Cache-Control: no-store`, refusals included. The API sets no other security header: the
 reverse proxy adds them (`deploy/proxy/`), as the backend's `docs/DEPLOYMENT_SECURITY_HEADERS.md` requires.
+
+## Staff routes for the patient report (not used by this portal)
+
+Hospital staff session, `/review`. There is no staff screen for these yet.
+
+| Route | Who |
+|---|---|
+| `GET`, `POST /review/patient-report-templates` | read: Interpreter, Approver, Auditor, Administrator · draft: Approver |
+| `POST /review/patient-report-templates/{id}/approve` `{body_sha256}` | a second Approver |
+| `POST /review/patient-report-templates/{id}/retire` | Approver |
+| `POST /review/reports/{id}/patient-report` `{conditions?}` | the Approver who signed the clinical report |
+| `GET .../patient-report`, `GET .../patient-report/document` | Interpreter, Approver, Auditor, Administrator |
+| `POST .../patient-report/approve` `{content_sha256}` | the Approver who signed the clinical report |
+| `POST .../patient-report/withdraw` `{reason}` | Approver |
+
+Refusals: 400 with the reason, 403 role, 404 not found or another hospital's, 503 store unavailable.

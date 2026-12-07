@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const seed = JSON.parse(readFileSync(".dev-stack/seed.json", "utf8"));
+const seed = JSON.parse(readFileSync(process.env.GEPER_SEED_FILE ?? ".dev-stack/seed.json", "utf8"));
 const SHOTS = process.env.GEPER_SCREENSHOTS;
 
 let problems: string[] = [];

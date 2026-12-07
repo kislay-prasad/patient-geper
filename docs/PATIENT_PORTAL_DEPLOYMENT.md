@@ -4,7 +4,7 @@
 
 ## Order
 
-1. Review and merge backend branch `patient-portal-backend`; deploy the backend first. It needs no database migration,
+1. Review and merge backend branch `patient-portal-backend`; deploy the backend first. It needs database migration `0026_patient_facing_reports` and `0027_patient_report_provenance` (run by the hospital DBA; see the backend's DBA runbook, 7g and 7h),
    and a caller that still sends `org_id` keeps working. The new portal needs the new backend.
 2. `npm ci` then `npm run build`; publish `dist/` under `/app/`.
 3. Configure the reverse proxy from `deploy/proxy/` (nginx or Caddy).
@@ -20,7 +20,17 @@
 - Organisation phone and general e-mail filled in: the portal shows them wherever a patient must contact the hospital.
 - Log retention for proxy and API logs.
 - The backend's final-report store (S3) configured and reachable from the API that serves patients, with read access.
-  Without it every download answers "temporarily unavailable". Reports released without a stored PDF have none to give.
+  Without it every download answers "temporarily unavailable".
+- Patient-report wording clinically reviewed, then drafted by one Approver and approved by another in each hospital
+  (backend `docs/patient_report/`). Until then, and until each report's patient version is approved, patients get no PDF.
+  Reports released before this feature need a patient report made for them.
+- The laboratory's verified name and address entered in the `frame` wording. **Never set
+  `CLINICAL_PATIENT_REPORT_ALLOW_SYNTHETIC_DATA` in staging or production.**
+- `CLINICAL_DEPLOYMENT_ENVIRONMENT` set to `production` or `staging` (unset also means production). The service refuses to
+  start with the synthetic-data switch there.
+- Verification records for each organisation, laboratory letterhead, signing clinician and patient, entered by an operator
+  (`python -m clinical.data_provenance`, backend `docs/patient_report/README.md`). Until then no patient gets a PDF. This is a
+  manual process with no screen; the hospital has to decide who does it and on what evidence.
 
 ## What was checked locally
 

@@ -11,6 +11,13 @@ document release gate. The API server started afterwards runs with every product
 Released reports get a real signed PDF from the backend's own renderer, signed by an invented clinician. The files are
 written to /state/artifacts.pkl for api.py to serve.
 
+Patient reports are made through the backend's own workflow from the DRAFT wording in the backend's docs/patient_report,
+"approved" here by invented clinicians. That is not clinical approval of the wording. One released report (Alex's original,
+before its amendment) is left without a patient report, to show what the patient sees then.
+
+The synthetic findings are given INVENTED condition records, named as such, because a patient report without a recorded
+condition cannot be approved. The letterhead address is invented too, and allowed only by the development switch below.
+
 Prints a JSON description of what it made (ids used by the integration, security and browser tests) to stdout.
 """
 
@@ -35,6 +42,7 @@ PASSWORD = "synthetic-portal-passphrase-41"
 TEMPORARY_PASSWORD = "temporary-synthetic-passphrase-52"
 
 import clinical.data_access as data_access  # noqa: E402
+import clinical.data_provenance as data_provenance  # noqa: E402
 import clinical.password_policy as password_policy  # noqa: E402
 from clinical.artifact_store import InMemoryObjectStore  # noqa: E402
 from clinical.bootstrap import apply_schema, ensure_roles  # noqa: E402
@@ -45,6 +53,13 @@ sys.path.append("/src/geper")
 from tests.test_signoff import _make_document  # noqa: E402
 
 helpers.RUN_DOCUMENT = _make_document()
+for entry in helpers.RUN_DOCUMENT["variants"]:
+    # a completed lookup that supplies no condition: no association is made up for testing
+    entry["clinvar"] = {"match_status": "matched", "matched_records": [{"variant_match": True, "condition": []}]}
+# DEVELOPMENT ONLY. Synthetic data may be approved here because all three hold: this environment name, this switch, and the
+# database's own non-production marker, set below (backend clinical/deployment_environment.py).
+os.environ["CLINICAL_DEPLOYMENT_ENVIRONMENT"] = "development"
+os.environ["CLINICAL_PATIENT_REPORT_ALLOW_SYNTHETIC_DATA"] = "1"
 
 data_access._STAFF_MFA_MANDATORY = False
 data_access.DataAccess._ENFORCE_FINAL_ARTIFACT_GATE = False
@@ -65,6 +80,8 @@ def main():
         bound_passwords={r: role_password for r in ("clinical_web", "clinical_auth", "clinical_worker")},
     )
     apply_schema(conn)
+    with conn.cursor() as cur:
+        cur.execute("ALTER DATABASE clinical SET clinical.data_environment = 'non_production'")
     conn.commit()
     store = InMemoryObjectStore(store_id="memory:dev")
     dao = data_access.DataAccess(conn, artifact_store=store, artifact_staging_retention_days=1)
@@ -90,6 +107,17 @@ def main():
         ("south", "Synthetic South Hospital", None, None),
     ):
         org_id = dao.create_organisation(name)
+        # recorded for good: nothing in this organisation can ever be verified, even in a copy of this database elsewhere
+        data_provenance.record(
+            conn,
+            org_id=org_id,
+            subject_type="organisation",
+            subject_id=org_id,
+            provenance="synthetic",
+            method="created by the development seed",
+            reference="scripts/dev-backend/seed.py",
+            recorded_by="development seed",
+        )
         staff = helpers._staff(dao, conn, org_id, f"staff@{tag}.example.test")
         with conn.cursor() as cur:
             cur.execute("UPDATE organisations SET phone = %s, general_email = %s WHERE org_id = %s", (phone, email, org_id))
@@ -125,6 +153,21 @@ def main():
         dao.finalise_report(org["approver"], report_id)
         conn.commit()
 
+    drafts = json.loads(pathlib.Path("/src/docs/patient_report/DRAFT_TEMPLATES_en.json").read_text(encoding="utf-8"))
+    drafts["frame"]["lab_address"] = "[Temporary Synthetic Address]\nChennai, Tamil Nadu, India"
+    templated = set()
+
+    def patient_report(org, report_id):
+        """Wording written by one synthetic Approver and approved by another, then the report prepared and approved."""
+        if org["org_id"] not in templated:
+            for section, body in drafts.items():
+                made = dao.create_patient_report_template(org["staff"], section, body)
+                dao.approve_patient_report_template(org["approver"], made["id"], made["body_sha256"])
+            templated.add(org["org_id"])
+        draft = dao.prepare_patient_report(org["approver"], report_id)
+        dao.approve_patient_report(org["approver"], report_id, draft["content_sha256"])
+        conn.commit()
+
     def early(tag, patient_id, test_name, upto):
         """An order that stops before analysis."""
         staff = orgs[tag]["staff"]
@@ -156,8 +199,10 @@ def main():
     amendment_id = helpers._amend(dao, org, amended, reason="synthetic correction")
     conn.commit()
     sign_pdf(org, amendment_id)
+    patient_report(org, amendment_id)
     org, withdrawn = run("north", alex, "Pharmacogenomic Panel", "released")
-    sign_pdf(org, withdrawn["report_id"])  # so that a withdrawn report with a stored file is still refused
+    sign_pdf(org, withdrawn["report_id"])
+    patient_report(org, withdrawn["report_id"])  # a withdrawn report with stored files is still refused
     helpers.T0 = dt.datetime.now(dt.timezone.utc)  # the helper stamps this as the withdrawal time
     helpers._tombstone(conn, orgs["north"]["org_id"], withdrawn["report_id"])
     _, under_review = run("north", alex, "Cardiac Gene Panel", "under_review")
@@ -174,6 +219,7 @@ def main():
     sam_south, _ = person("south", "Sam Atsouth", "sam@example.test")
     south_org, south_run = run("south", sam_south, "Southern Panel", "released")
     sign_pdf(south_org, south_run["report_id"])
+    patient_report(south_org, south_run["report_id"])
     casey, casey_login = person("north", "Casey Mustchange", "casey@example.test")
     dao.reset_patient_password(orgs["north"]["staff"], casey_login, TEMPORARY_PASSWORD)
     person("north", "Dana Changer", "dana@example.test")

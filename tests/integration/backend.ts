@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const BASE = process.env.GEPER_API_URL ?? "http://127.0.0.1:8765";
-export const seed = JSON.parse(readFileSync(join(__dirname, "../../.dev-stack/seed.json"), "utf8"));
+// GEPER_SEED_FILE: another stack's description, so that a second stack can be tested without touching the first
+export const seed = JSON.parse(readFileSync(process.env.GEPER_SEED_FILE ?? join(__dirname, "../../.dev-stack/seed.json"), "utf8"));
 
 const real = globalThis.fetch;
 export const jar = { cookie: "" };
