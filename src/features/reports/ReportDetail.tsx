@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { HospitalContact } from "../../components/common/HospitalContact";
+import { DownloadReport } from "../../components/reports/DownloadReport";
 import { Badge, Card, Empty, ErrorState, Facts, Loading, Notice, PageHeader } from "../../components/common/ui";
 import { useLoad } from "../../hooks/useLoad";
 import { ApiError } from "../../services/api-client";
@@ -71,14 +72,13 @@ export function ReportDetail() {
       )}
 
       {!isWithdrawn(report) && (
-        <Card title="Findings and document">
-          <Notice title="The report document is not available online">
-            <p>
-              This portal shows that your report has been released, but not its findings or the document itself.
-              Ask your doctor or {account.organisation_name} for a copy and to explain what it means.
-            </p>
-            <HospitalContact account={account} />
-          </Notice>
+        <Card title="Your report">
+          <p>
+            This is the signed report from the laboratory. It is written for doctors, so ask your doctor or{" "}
+            {account.organisation_name} to explain what it means for you.
+          </p>
+          <DownloadReport key={report.report_id} reportId={report.report_id} />
+          <HospitalContact account={account} />
         </Card>
       )}
     </>

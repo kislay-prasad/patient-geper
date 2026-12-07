@@ -97,6 +97,29 @@ export async function api<T = void>(path: string, opts: RequestOptions = {}): Pr
   return body as T;
 }
 
+/** A file (the report PDF). Errors are raised like `api`'s; a 410 is an error here, because there is no file. */
+export async function apiFile(path: string, opts: { expectUnauthorized?: boolean } = {}): Promise<{ blob: Blob; name: string | null }> {
+  let res: Response;
+  try {
+    res = await send(path, { method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/pdf" } });
+  } catch {
+    throw new ApiError(0, "unreachable");
+  }
+  if (!res.ok) {
+    let body: unknown;
+    try { body = await res.json(); } catch { body = undefined; }
+    const err = new ApiError(res.status, describe(res.status, body), body);
+    if (!opts.expectUnauthorized) {
+      if (err.isUnauthorized) sessionListeners.forEach((fn) => fn("expired"));
+      else if (err.passwordChangeRequired) sessionListeners.forEach((fn) => fn("password_change_required"));
+    }
+    throw err;
+  }
+  if (!res.headers.get("content-type")?.startsWith("application/pdf")) throw new ApiError(res.status, "unreadable");
+  const name = /filename="([A-Za-z0-9._-]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? null;
+  return { blob: await res.blob(), name };
+}
+
 /** Patient-friendly text. A server's own wording is never shown, except the password rules (see auth.changePassword). */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {

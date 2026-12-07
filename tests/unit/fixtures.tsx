@@ -23,7 +23,7 @@ export const versions = [
 ];
 export const consent = { scope: "clinical_testing", recorded_at: "2026-02-28T09:00:00Z", withdrawn_at: null, status: "active" };
 
-export interface Reply { status?: number; body?: unknown; network?: boolean }
+export interface Reply { status?: number; body?: unknown; network?: boolean; pdf?: string }
 export type Routes = Record<string, Reply | (() => Reply)>;
 
 export const signedIn = (): Routes => ({
@@ -46,6 +46,9 @@ export function serve(routes: Routes) {
     if (!reply) return new Response(JSON.stringify({ detail: "Not Found" }), { status: 404 });
     if (reply.network) throw new TypeError("network");
     const status = reply.status ?? 200;
+    if (reply.pdf !== undefined) {
+      return new Response("%PDF-synthetic", { status, headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${reply.pdf}"` } });
+    }
     return new Response(status === 204 ? null : JSON.stringify(reply.body ?? {}), { status });
   });
   vi.stubGlobal("fetch", fn);

@@ -7,18 +7,20 @@ The contracts under "Proposed" are **suggestions only**. No such endpoint exists
 
 ## Needs a human decision before it can be built
 
-### 1. Report document (PDF) download
-Signed final PDFs are stored (`report_final_artifacts`), but only staff routes serve them. They name the approver and
-list variants, both of which the patient API deliberately withholds, and `GEPER_CLINICAL_PLATFORM_SPEC.md` §16
-recommends no patient access in the first version. The portal says the document is not available online and shows the
-hospital's contact details.
+### 1. A report written for patients
+**Decided and built:** patients download their released report as a PDF (product owner, 2026-12-07). This goes beyond
+`GEPER_CLINICAL_PLATFORM_SPEC.md` §16, which recommended no patient access in the first version.
 
-**Decide:** may patients download reports; which rendering (the signed clinical PDF or a patient version); any delay
-after release; whether a clinician must have discussed it first.
+What is served is the **signed clinical report**, so the patient sees things the portal's screens do not show:
 
-**Proposed:** `GET /portal/me/reports/{report_id}/document`, off by default; session-bound ownership; released, not
-retracted, not withdrawn; digest verified before sending; streamed by the API (never a storage link);
-`Content-Disposition: attachment`, `Cache-Control: no-store`; every download audited.
+- the signer's name and registration number, and for an amendment the reason and who amended it
+- every variant and its classification, including uncertain ones
+- wording written for laboratories, including technical notes about the pipeline
+- no patient name: the patient block reads "De-identified / Research Sample" (the backend has no approved identifier
+  format yet), so the file does not show whose it is
+
+**Decide:** clinical and legal sign-off of this; whether a patient version is needed; a name or identifier on the PDF;
+any delay after release or a clinician discussion first. There is no switch to turn the download off per hospital.
 
 ### 2. Report content and findings
 There is no patient-safe content field. The pipeline's run document is unreviewed output and must not be shown.

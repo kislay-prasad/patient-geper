@@ -29,10 +29,11 @@ start_api() {
   docker rm -f "$API" >/dev/null 2>&1 || true
   docker run -d --name "$API" --network "$NET" -p "127.0.0.1:$PORT:8000" \
     -v "$(hostpath "$BACKEND"):/src:ro" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$(hostpath "$HERE"):/devbackend:ro" -v "$(hostpath "$REPO/.dev-stack"):/state:ro" -e GEPER_DEV_SEED=disposable \
     -e CLINICAL_WEB_DSN="postgresql://clinical_web:$ROLE_PASSWORD@db:5432/clinical" \
     -e CLINICAL_AUTH_DSN="postgresql://clinical_auth:$ROLE_PASSWORD@db:5432/clinical" \
     -e CLINICAL_LOGIN_MAX_ATTEMPTS_PER_WINDOW="${1:-500}" \
-    "$IMAGE" python -m uvicorn clinical.app:app --host 0.0.0.0 --port 8000 >/dev/null
+    "$IMAGE" python /devbackend/api.py >/dev/null
   for _ in $(seq 1 60); do
     curl -fsS -o /dev/null "http://127.0.0.1:$PORT/healthz" 2>/dev/null && { echo "API ready on http://127.0.0.1:$PORT"; return; }
     sleep 1
@@ -54,7 +55,7 @@ case "${1:-}" in
       -e POSTGRES_PASSWORD="$PG_PASSWORD" -e POSTGRES_DB=clinical postgres:16 >/dev/null
     for _ in $(seq 1 60); do docker exec "$DB" pg_isready -h 127.0.0.1 -q && break; sleep 1; done
     mkdir -p "$REPO/.dev-stack"
-    docker run --rm --network "$NET" -v "$(hostpath "$BACKEND"):/src:ro" -v "$(hostpath "$HERE"):/seed:ro" \
+    docker run --rm --network "$NET" -v "$(hostpath "$BACKEND"):/src:ro" -v "$(hostpath "$HERE"):/seed:ro" -v "$(hostpath "$REPO/.dev-stack"):/state" \
       -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 -e GEPER_DEV_SEED=disposable -e CLINICAL_TENANT_MODE=legacy \
       -e SEED_DSN="postgresql://postgres:$PG_PASSWORD@db:5432/clinical" -e SEED_ROLE_PASSWORD="$ROLE_PASSWORD" \
       "$IMAGE" python /seed/seed.py > "$REPO/.dev-stack/seed.json"

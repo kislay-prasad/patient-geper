@@ -8,6 +8,9 @@ To build released reports it uses the backend's OWN test helpers, and so switche
 same production gates the backend's test suite switches off: staff second factor, password policy and the signed-final-
 document release gate. The API server started afterwards runs with every production default.
 
+Released reports get a real signed PDF from the backend's own renderer, signed by an invented clinician. The files are
+written to /state/artifacts.pkl for api.py to serve.
+
 Prints a JSON description of what it made (ids used by the integration, security and browser tests) to stdout.
 """
 
@@ -16,6 +19,7 @@ import hashlib
 import json
 import os
 import pathlib
+import pickle  # noqa: S403 -- writes the file api.py reads
 import sys
 import tempfile
 import uuid
@@ -32,8 +36,15 @@ TEMPORARY_PASSWORD = "temporary-synthetic-passphrase-52"
 
 import clinical.data_access as data_access  # noqa: E402
 import clinical.password_policy as password_policy  # noqa: E402
+from clinical.artifact_store import InMemoryObjectStore  # noqa: E402
 from clinical.bootstrap import apply_schema, ensure_roles  # noqa: E402
 from clinical.tests import test_w136_trends_retraction as helpers  # noqa: E402
+
+# A complete SYNTHETIC analysis result, the one the report renderer's own tests use, so that the PDF can be rendered.
+sys.path.append("/src/geper")
+from tests.test_signoff import _make_document  # noqa: E402
+
+helpers.RUN_DOCUMENT = _make_document()
 
 data_access._STAFF_MFA_MANDATORY = False
 data_access.DataAccess._ENFORCE_FINAL_ARTIFACT_GATE = False
@@ -55,7 +66,8 @@ def main():
     )
     apply_schema(conn)
     conn.commit()
-    dao = data_access.DataAccess(conn)
+    store = InMemoryObjectStore(store_id="memory:dev")
+    dao = data_access.DataAccess(conn, artifact_store=store, artifact_staging_retention_days=1)
 
     handle, path = tempfile.mkstemp(suffix=".vcf")
     os.close(handle)
@@ -100,6 +112,19 @@ def main():
             orgs[tag]["approver"] = org["approver"]
         return org, out
 
+    def sign_pdf(org, report_id):
+        """The backend's own finalisation: render the signed report and store it."""
+        with conn.cursor() as cur:
+            cur.execute(
+                # every synthetic staff account of the hospital: an amendment's PDF also names who signed the original
+                "UPDATE users SET full_name = %s, registration_number = 'SYNTHETIC-' || left(user_id::text, 8), hospital = %s "
+                "WHERE org_id = %s",
+                ("Dr Synthetic Signer", org["name"], org["org_id"]),
+            )
+        conn.commit()
+        dao.finalise_report(org["approver"], report_id)
+        conn.commit()
+
     def early(tag, patient_id, test_name, upto):
         """An order that stops before analysis."""
         staff = orgs[tag]["staff"]
@@ -127,9 +152,12 @@ def main():
     # ── Alex: one of everything ──
     alex, _ = person("north", "Alex Synthetic", "alex@example.test")
     org, amended = run("north", alex, "Hereditary Cancer Panel", "released")
+    sign_pdf(org, amended["report_id"])
     amendment_id = helpers._amend(dao, org, amended, reason="synthetic correction")
     conn.commit()
+    sign_pdf(org, amendment_id)
     org, withdrawn = run("north", alex, "Pharmacogenomic Panel", "released")
+    sign_pdf(org, withdrawn["report_id"])  # so that a withdrawn report with a stored file is still refused
     helpers.T0 = dt.datetime.now(dt.timezone.utc)  # the helper stamps this as the withdrawal time
     helpers._tombstone(conn, orgs["north"]["org_id"], withdrawn["report_id"])
     _, under_review = run("north", alex, "Cardiac Gene Panel", "under_review")
@@ -144,12 +172,15 @@ def main():
     person("north", "Blair Nothingyet", "blair@example.test", sex="M")
     sam_north, _ = person("north", "Sam Atnorth", "sam@example.test")
     sam_south, _ = person("south", "Sam Atsouth", "sam@example.test")
-    _, south_run = run("south", sam_south, "Southern Panel", "released")
+    south_org, south_run = run("south", sam_south, "Southern Panel", "released")
+    sign_pdf(south_org, south_run["report_id"])
     casey, casey_login = person("north", "Casey Mustchange", "casey@example.test")
     dao.reset_patient_password(orgs["north"]["staff"], casey_login, TEMPORARY_PASSWORD)
     person("north", "Dana Changer", "dana@example.test")
     person("north", "Lee Locked", "lee@example.test")
     conn.commit()
+    with open("/state/artifacts.pkl", "wb") as fh:
+        pickle.dump(store._objects, fh)
 
     print(
         json.dumps(

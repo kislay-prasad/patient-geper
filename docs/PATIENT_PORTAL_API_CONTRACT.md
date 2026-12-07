@@ -28,6 +28,7 @@ Cookie `clinical_patient_session`: `HttpOnly; Secure; SameSite=Strict; Path=/por
 | `/portal/me/test-details` (**new**) | `[{order_id, test_name, sample_received_at, quality_checked_at, analysis_completed_at}]` |
 | `/portal/me/reports` | released reports `{report_id, order_id, released_at, is_retracted}` or `{status:"withdrawn", report_id, released_at, withdrawn_at, notice}` |
 | `/portal/me/reports/{report_id}` | one of the above; withdrawn answers 410 with the notice |
+| `/portal/me/reports/{report_id}/document` (**new**) | the signed full report, `application/pdf`, as an attachment · 401 not the patient's own released report · 404 `report_document_not_available` · 410 withdrawn notice · 503 `report_document_temporarily_unavailable` |
 | `/portal/me/trends` | `[{report_id, order_id, released_at, amends_report_id, superseded_by_report_id, is_retracted}]` |
 | `/portal/me/consents` (**new**) | `[{scope, recorded_at, withdrawn_at, status:"active"|"withdrawn"|"replaced"}]` |
 

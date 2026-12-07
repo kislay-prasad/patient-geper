@@ -15,7 +15,7 @@ Browser ── https ── reverse proxy ──┬── /app/*     static buil
 src/
   app/App.tsx              routes and the signed-in guard; pages other than the dashboard are loaded on demand
   features/                authentication, dashboard, tests, reports, history, health-trends, profile, privacy, settings
-  components/              layout (shell, navigation), common (states, cards, dialog), tests (stage tracker)
+  components/              layout (shell, navigation), common (states, cards, dialog), tests (stage tracker), reports (PDF download)
   services/                api-client + auth, patient, tests, reports, privacy: one function per real endpoint
   hooks/useLoad.ts         loading / error / retry; stale answers ignored; nothing cached
   utils/                   pure view logic: stages, report status, version chains, timeline

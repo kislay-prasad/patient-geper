@@ -19,6 +19,8 @@
 - One API process, or an additional shared rate limit at the proxy (the built-in throttle is per process).
 - Organisation phone and general e-mail filled in: the portal shows them wherever a patient must contact the hospital.
 - Log retention for proxy and API logs.
+- The backend's final-report store (S3) configured and reachable from the API that serves patients, with read access.
+  Without it every download answers "temporarily unavailable". Reports released without a stored PDF have none to give.
 
 ## What was checked locally
 

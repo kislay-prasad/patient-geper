@@ -9,8 +9,8 @@ All data is synthetic.
 |---|---|---|
 | Types | `npm run typecheck` | passes |
 | Build | `npm run build` | passes (main bundle about 212 kB, 70 kB compressed) |
-| Unit and component | `npm test` | 58 passed |
-| Integration and security, real API | `npm run test:integration` | 27 passed, 1 skipped (rate limit, below) |
+| Unit and component | `npm test` | 62 passed |
+| Integration and security, real API | `npm run test:integration` | 28 passed, 1 skipped (rate limit, below) |
 | Login rate limit | see below | 1 passed |
 | Browser: desktop 1440×900, tablet 820×1180, Pixel 7 emulation | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` | 30 passed (10 scenarios × 3) |
 

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Badge, Empty, Gate, PageHeader } from "../../components/common/ui";
+import { DownloadReport } from "../../components/reports/DownloadReport";
 import { useLoad } from "../../hooks/useLoad";
 import { reports as reportsApi } from "../../services/reports";
 import { getTests } from "../../services/tests";
@@ -34,6 +35,9 @@ export function ReportList() {
                       <Badge tone={status.tone}>{status.label}</Badge>
                     </div>
                     {status.key !== "released" && <p>{status.description}</p>}
+                    {!isWithdrawn(r) && (
+                      <DownloadReport reportId={r.report_id} label={`Download report (PDF), ref ${shortRef(r.report_id)}`} />
+                    )}
                   </li>
                 );
               })}

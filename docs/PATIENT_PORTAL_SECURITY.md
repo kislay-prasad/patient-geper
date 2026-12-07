@@ -10,6 +10,7 @@ no independent security review or penetration test has been carried out.
 | Identity | Derived from the server-side session only; no client identifier is trusted | integration `security.test.ts`, backend tests |
 | Ownership and tenancy | Session-bound queries under database row-level security | same-hospital and cross-hospital isolation tests |
 | Unreleased reports | Not listed, not readable | integration |
+| Report PDF | Own released, not withdrawn reports only; bytes checked against the hash recorded at sign-off; streamed by the API, never a storage link; every request audited | backend `test_portal_report_download.py`, integration, browser |
 | Session cookie | HttpOnly, Secure, SameSite=Strict, `Path=/portal` | integration, nginx check |
 | CSRF | SameSite plus server Origin check | integration |
 | Sign-in | One generic refusal; lockout; per-source throttle; fixed password-hashing work; choice offered only after the password is verified | backend `test_portal_email_login.py`, integration |

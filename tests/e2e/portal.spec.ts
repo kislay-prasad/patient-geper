@@ -83,7 +83,9 @@ test("every page for a patient with records", async ({ page }) => {
 
   await page.goto(`/app/portal/reports/${seed.alex.amendment_report_id}`);
   await h1(page, "Hereditary Cancer Panel report");
-  await expect(page.getByText("The report document is not available online")).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download report (PDF)" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^genetic-report-\d{4}-\d{2}-\d{2}\.pdf$/);
+  expect(readFileSync((await download.path())!).subarray(0, 5).toString()).toBe("%PDF-");
   await expect(page.getByText("Version 2 (this page)")).toBeVisible();
   await check(page, "report-amended");
 

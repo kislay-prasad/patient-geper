@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { REFUSED } from "../../src/features/authentication/Login";
 import { calls, ORDER_ID, patient, renderAt, REPORT_1, REPORT_2, report1, serve, signedIn, type Routes } from "./fixtures";
 
@@ -195,13 +195,36 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Test not found" })).toBeInTheDocument();
   });
 
-  it("report detail offers no download and shows version history", async () => {
-    await open(`/portal/reports/${REPORT_2}`);
+  it("report detail downloads the PDF and shows version history", async () => {
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:synthetic");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    const fn = await open(`/portal/reports/${REPORT_2}`, { ...signedIn(), [`GET /portal/me/reports/${REPORT_2}/document`]: { pdf: "genetic-report-2026-03-20.pdf" } });
     await heading("Synthetic Panel report");
-    expect(screen.getByText("The report document is not available online")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /download/i })).toBeNull();
-    expect(screen.queryByRole("link", { name: /download|pdf/i })).toBeNull();
     expect(screen.getByText("Version 2 (this page)")).toBeInTheDocument();
+    expect(calls(fn)).not.toContain(`GET /portal/me/reports/${REPORT_2}/document`); // only when asked for
+    await userEvent.click(screen.getByRole("button", { name: "Download report (PDF)" }));
+    await waitFor(() => expect(saved).toEqual(["genetic-report-2026-03-20.pdf"]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the report list offers a download for each report that stands", async () => {
+    await open("/portal/reports");
+    expect(await screen.findAllByRole("button", { name: /^Download report \(PDF\), ref/ })).toHaveLength(2);
+  });
+
+  it.each([
+    [404, "isn't available online"],
+    [410, "has been withdrawn"],
+    [503, "having a problem"],
+  ])("a download answered %i explains itself and saves nothing", async (status, message) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    click.mockClear(); // the spy above may still be in place
+    await open(`/portal/reports/${REPORT_2}`, { ...signedIn(), [`GET /portal/me/reports/${REPORT_2}/document`]: { status } });
+    await userEvent.click(await screen.findByRole("button", { name: "Download report (PDF)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(click).not.toHaveBeenCalled();
   });
 
   it("a replaced report points to the newer version", async () => {
@@ -215,7 +238,7 @@ describe("pages", () => {
       [`GET /portal/me/reports/${REPORT_1}`]: { status: 410, body: { status: "withdrawn", report_id: REPORT_1, released_at: report1.released_at, withdrawn_at: "2026-04-01T00:00:00Z", notice: "Do not rely on this report." } },
     });
     expect(await screen.findByText("Do not rely on this report.")).toBeInTheDocument();
-    expect(screen.queryByText("Findings and document")).toBeNull();
+    expect(screen.queryByRole("button", { name: /download/i })).toBeNull();
   });
 
   it("somebody else's report id is 'not available' and keeps the session", async () => {
