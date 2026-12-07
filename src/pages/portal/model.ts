@@ -82,15 +82,18 @@ export const newestFirst = <T extends { released_at: string }>(xs: T[]) => [...x
 
 // ── dashboard: activity and notices, derived only from timestamps/flags the backend returned ─────────────────────
 export interface ActivityEvent { at: string; text: string; to: string; tone: StatusTone; key: string }
+/** Bar colour for a test: an in-flight ("info") test is drawn neutral, failed/cancelled are never drawn as success. */
+export const progressTone = (t: StatusTone): StatusTone => (t === "info" ? "neutral" : t);
+
 export function buildActivity(tests: PortalOrder[], reports: PortalReportEntry[], limit = 6): ActivityEvent[] {
   const ev: ActivityEvent[] = [];
   for (const t of tests) {
-    ev.push({ at: t.created_at, text: "Test ordered", to: `/portal/tests/${t.order_id}`, tone: "neutral", key: `o-${t.order_id}` });
-    if (t.cancelled_at) ev.push({ at: t.cancelled_at, text: "Test cancelled", to: `/portal/tests/${t.order_id}`, tone: "warn", key: `c-${t.order_id}` });
+    ev.push({ at: t.created_at, text: `Test ordered · ref ${shortRef(t.order_id)}`, to: `/portal/tests/${t.order_id}`, tone: "neutral", key: `o-${t.order_id}` });
+    if (t.cancelled_at) ev.push({ at: t.cancelled_at, text: `Test cancelled · ref ${shortRef(t.order_id)}`, to: `/portal/tests/${t.order_id}`, tone: "warn", key: `c-${t.order_id}` });
   }
   for (const r of reports) {
-    ev.push({ at: r.released_at, text: "Report released", to: `/portal/reports/${r.report_id}`, tone: "good", key: `r-${r.report_id}` });
-    if (isWithdrawn(r)) ev.push({ at: r.withdrawn_at, text: "Report withdrawn", to: `/portal/reports/${r.report_id}`, tone: "bad", key: `w-${r.report_id}` });
+    ev.push({ at: r.released_at, text: `Report released · ref ${shortRef(r.report_id)}`, to: `/portal/reports/${r.report_id}`, tone: "good", key: `r-${r.report_id}` });
+    if (isWithdrawn(r)) ev.push({ at: r.withdrawn_at, text: `Report withdrawn · ref ${shortRef(r.report_id)}`, to: `/portal/reports/${r.report_id}`, tone: "bad", key: `w-${r.report_id}` });
   }
   return ev.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }

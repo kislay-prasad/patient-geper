@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Staff, Patient } from "../services/sessions";
 import { ApiError } from "../services/api-client";
@@ -78,6 +78,8 @@ export function StaffLogin() {
 export function PortalLogin() {
   const { status, refresh, expired } = Patient.useSession();
   const nav = useNavigate();
+  const navState = (useLocation().state ?? {}) as { passwordChanged?: boolean; logoutUnconfirmed?: boolean };
+  useEffect(() => { const prev = document.title; document.title = "Sign in – GEPER Patient Portal"; return () => { document.title = prev; }; }, []);
   const [orgId, setOrgId] = useState(() => localStorage.getItem("geper.portal.org") ?? "");
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -104,10 +106,12 @@ export function PortalLogin() {
   }); };
 
   return (
-    <div className="login-wrap">
+    <main className="login-wrap">
       <div className="card">
         <h1>Patient portal</h1>
         <p className="muted">Sign in to see your tests and reports.</p>
+        {navState.passwordChanged && <Notice tone="success">Your password was changed and you were signed out. Please sign in with your new password.</Notice>}
+        {navState.logoutUnconfirmed && <Notice tone="warn" title="Sign-out not confirmed.">We could not reach the service to end your session. It will end by itself after a period of inactivity. If you are on a shared device, sign in and sign out again once the connection is back.</Notice>}
         {expired && <Notice tone="warn">Your session expired. Please sign in again.</Notice>}
         {error && <ErrorBanner message={error} />}
         <form onSubmit={submit} noValidate>
@@ -121,6 +125,6 @@ export function PortalLogin() {
         <p className="muted" style={{ marginTop: 16 }}>Accounts are created by your hospital. If you need access, please contact them.</p>
         <p className="muted"><a href="/app/login">Hospital staff sign in</a></p>
       </div>
-    </div>
+    </main>
   );
 }

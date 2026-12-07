@@ -70,7 +70,7 @@ describe("activity, notices, history are derived only from real timestamps/flags
     const ev = buildActivity([qcFailed, cancelled], [R("a"), W], 10);
     expect(ev.map((e) => e.text)).not.toContain("Quality check failed");
     expect([...ev].map((e) => e.at)).toEqual([...ev].map((e) => e.at).sort().reverse());
-    expect(ev.some((e) => e.text === "Report withdrawn")).toBe(true);
+    expect(ev.some((e) => /^Report withdrawn · ref \S+$/.test(e.text))).toBe(true);
   });
   it("notices flag failed QC, a withdrawn report and a superseded report; nothing otherwise", () => {
     expect(recordNotices([reported], [R("a")], [P("a")])).toEqual([]);

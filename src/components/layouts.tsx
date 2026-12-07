@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { ApiError } from "../services/api-client";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Staff, Patient } from "../services/sessions";
 import { staffAuth } from "../services/staff";
@@ -73,9 +75,21 @@ export function PatientGate() {
 function PatientLayout() {
   const { user, status, clear } = Patient.useSession();
   const nav = useNavigate();
+  const loc = useLocation();
+  const main = useRef<HTMLElement>(null); const firstRender = useRef(true);
+  const [announce, setAnnounce] = useState("");
+  // After an in-app navigation, tell assistive technology the page changed and restart keyboard position at the content.
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    main.current?.focus({ preventScroll: true }); window.scrollTo(0, 0);
+    setAnnounce(document.title);
+  }, [loc.pathname]);
   const logout = async () => {
-    try { await portal.logout(); } catch { /* cleared locally either way */ }
-    clear(); nav("/portal/login", { replace: true });
+    let unconfirmed = false;
+    // A 401 means there was no live session left (already signed out). Any other failure means the server may still
+    // hold the session (the HttpOnly cookie cannot be cleared from JavaScript), so the patient is told.
+    try { await portal.logout(); } catch (e) { unconfirmed = !(e instanceof ApiError && e.isUnauthorized); }
+    clear(); nav("/portal/login", { replace: true, state: unconfirmed ? { logoutUnconfirmed: true } : undefined });
   };
   const restricted = status === "password_change_required";
   return (
@@ -96,7 +110,8 @@ function PatientLayout() {
         </>}
         <NavLink to="/portal/settings" className={cls}>Settings</NavLink>
       </nav>
-      <main id="main"><Outlet /></main>
+      <main id="main" ref={main} tabIndex={-1} className="p-main"><Outlet /></main>
+      <div role="status" aria-live="polite" className="sr-only">{announce}</div>
     </div>
   );
 }

@@ -3,18 +3,19 @@ import { Link, useNavigate } from "react-router-dom";
 import { Patient } from "../../services/sessions";
 import { portal } from "../../services/portal";
 import { ApiError, errorMessage } from "../../services/api-client";
-import { useLoad, useSubmit } from "../../components/hooks";
-import { ConfirmDialog, ErrorBanner, Field, Notice, PageHeader, Skeleton } from "../../components/ui";
+import { useSubmit } from "../../components/hooks";
+import { ErrorBanner, Field, Notice, PageHeader } from "../../components/ui";
 import { ageFromDob, formatDate, sexLabel } from "../../utils/format";
-import { SectionCard, Unavailable } from "./parts";
+import { PortalConfirm, SectionCard, Unavailable, usePageTitle } from "./parts";
 
 export function PortalProfile() {
-  const res = useLoad(() => portal.me(), []);
-  const p = res.data; const age = p ? ageFromDob(p.dob) : null;
+  usePageTitle("My details");
+  // The session provider already holds GET /portal/me; no second request.
+  const { user: p } = Patient.useSession(); const age = p ? ageFromDob(p.dob) : null;
   return (
     <>
       <PageHeader title="My details" subtitle="The personal details your hospital holds for you." />
-      {res.loading ? <Skeleton rows={3} /> : res.error ? <ErrorBanner message={res.error} onRetry={res.reload} /> : p && (
+      {p && (
         <>
           <SectionCard title="Identity">
             <dl className="pp-dl"><dt>Name</dt><dd>{p.name}</dd><dt>Date of birth</dt><dd>{formatDate(p.dob)}{age !== null && ` (${age} years old)`}</dd><dt>Sex</dt><dd>{sexLabel(p.sex)}</dd></dl>
@@ -35,6 +36,7 @@ export function PortalProfile() {
 }
 
 export function PortalPrivacy() {
+  usePageTitle("Privacy and notifications");
   return (
     <>
       <PageHeader title="Privacy and notifications" subtitle="What you can and cannot manage in the portal today." />
@@ -54,6 +56,7 @@ export function PortalPrivacy() {
 }
 
 export function PortalSettings() {
+  usePageTitle("Settings");
   const { status, clear } = Patient.useSession();
   const nav = useNavigate();
   const required = status === "password_change_required";
@@ -83,9 +86,9 @@ export function PortalSettings() {
           <p className="hint">After changing your password you will be signed out everywhere and need to sign in again.</p>
           <button className="btn btn-primary" type="submit" disabled={busy || !cur || !next || !conf}>Change password</button>
         </form>
-        {confirming && <ConfirmDialog title="Change your password?" confirmLabel="Change password" busy={busy} onConfirm={doChange} onCancel={() => setConfirming(false)}>
+        {confirming && <PortalConfirm title="Change your password?" confirmLabel="Change password" busy={busy} onConfirm={doChange} onCancel={() => setConfirming(false)}>
           You will be signed out and will need to sign in again with the new password.
-        </ConfirmDialog>}
+        </PortalConfirm>}
       </SectionCard>
       <SectionCard title="Signing in">
         <p className="muted">If you cannot sign in, check your details first. After several wrong attempts your account is locked for a while, and having many unfinished sign-ins open can also stop a new one. Sign out when you are finished, especially on shared devices. Your hospital can help if you stay locked out.</p>

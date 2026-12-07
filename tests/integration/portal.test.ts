@@ -158,3 +158,49 @@ describe("real password change on a throwaway login", () => {
     expect((await call("GET", "/portal/me", { cookie: patientCookie(again) })).body.name).toBe("Rohan Iyer");
   });
 });
+
+// ── final QA: error bodies must never carry database / filesystem / storage detail, whatever is thrown at the portal ──
+describe("error bodies reveal nothing internal (real backend, hostile and malformed input)", () => {
+  const LEAK = /psycopg|asyncpg|postgres|sqlstate|syntax error|traceback|File "|relation "|column "|constraint|\/home\/|\/usr\/|site-packages|s3:\/\/|amazonaws|AKIA[0-9A-Z]{8}|BEGIN (RSA|PRIVATE)|stack ?trace|uvicorn|starlette|fastapi|pydantic/i;
+  const assertSafe = (r: { status: number; text: string }, what: string) => {
+    expect(r.status, `${what}: server error`).toBeLessThan(500);
+    expect(r.text, `${what}: leaks internals`).not.toMatch(LEAK);
+  };
+  const SQLISH = ["'; DROP TABLE patients; --", "' OR '1'='1", "%00", "../../etc/passwd", "𝕌𝕟𝕚𝕔𝕠𝕕𝕖", "x".repeat(5000)];
+  it("report-id route with SQL-ish / traversal / huge path segments (valid session)", async () => {
+    for (const s of SQLISH) { const r = await call("GET", `/portal/me/reports/${encodeURIComponent(s)}`, { cookie: a }); assertSafe(r, `report id ${s.slice(0, 20)}`); }
+  });
+  it("login route with malformed JSON, wrong types, null bytes and oversized fields", async () => {
+    const raw = async (body: string, ct = "application/json") => { const res = await fetch(API + "/portal/login", { method: "POST", headers: { "Content-Type": ct }, body }); const text = await res.text(); return { status: res.status, text }; };
+    assertSafe(await raw("{not json"), "malformed json");
+    assertSafe(await raw("[]"), "array body");
+    assertSafe(await raw("null"), "null body");
+    assertSafe(await raw('{"org_id":1,"email":[],"password":{}}'), "wrong types");
+    assertSafe(await raw(JSON.stringify({ org_id: ORG_A, email: "a\u0000b@x.test", password: "p" })), "null byte");
+    assertSafe(await raw(JSON.stringify({ org_id: ORG_A, email: "e".repeat(5000) + "@x.test", password: "p".repeat(100000) })), "oversized");
+    assertSafe(await raw(JSON.stringify({ org_id: "'; DROP TABLE x;--", email: "a@b.test", password: "p" })), "sql org id");
+    assertSafe(await raw("user=a&pass=b", "application/x-www-form-urlencoded"), "form body");
+  });
+  it("password route with wrong types and an oversized new password (valid session): refused, no internals", async () => {
+    for (const body of [{ current_password: 1, new_password: [] }, { current_password: "x" }, { current_password: "x", new_password: "y".repeat(100000) }, {}]) {
+      const r = await call("POST", "/portal/password", { cookie: a, body }); assertSafe(r, "password " + JSON.stringify(body).slice(0, 30)); expect(r.status).not.toBe(204);
+    }
+    expect((await call("GET", "/portal/me", { cookie: a })).status).toBe(200); // the garbage attempts did not end or alter the session
+  });
+  it("wrong methods and unknown portal paths answer plainly", async () => {
+    for (const [m, p] of [["DELETE", "/portal/me"], ["PUT", "/portal/me/tests"], ["POST", "/portal/me/reports"], ["GET", "/portal/me/../auth/me"], ["GET", "/portal/me/tests/extra"]] as const) assertSafe(await call(m, p, { cookie: a }), `${m} ${p}`);
+  });
+  it("login error is identical for unknown org, unknown email and wrong password (no enumeration)", async () => {
+    const wrong = await call("POST", "/portal/login", { body: { org_id: ORG_A, email: PATIENT_A_EMAIL, password: "definitely-wrong-1" } });
+    const unknownUser = await call("POST", "/portal/login", { body: { org_id: ORG_A, email: "nobody@patient.geper.test", password: "definitely-wrong-1" } });
+    const unknownOrg = await call("POST", "/portal/login", { body: { org_id: "11111111-1111-4111-8111-111111111111", email: PATIENT_A_EMAIL, password: "definitely-wrong-1" } });
+    for (const r of [wrong, unknownUser, unknownOrg]) expect(r.status).toBe(401);
+    expect(wrong.text).toBe(unknownUser.text); expect(wrong.text).toBe(unknownOrg.text);
+  });
+  it("RECORDED (not asserted as passing): patient-data responses carry no Cache-Control / security headers (gap #14)", async () => {
+    const r = await call("GET", "/portal/me/tests", { cookie: a });
+    // This documents the present backend behaviour. If it ever starts sending `no-store`, update the docs and tighten this to an assertion.
+    console.log("portal data headers:", JSON.stringify({ cacheControl: r.headers.get("cache-control"), xcto: r.headers.get("x-content-type-options"), csp: r.headers.get("content-security-policy") }));
+    expect(r.status).toBe(200);
+  });
+});

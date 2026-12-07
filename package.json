@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "verify:dist": "node scripts/verify-production-build.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "node tests/e2e/browser.mjs",
-    "test:e2e:portal": "node tests/e2e/portal.mjs"
+    "test:e2e:portal": "node tests/e2e/portal.mjs",
+    "test:e2e:portal-qa": "node tests/e2e/portal-qa.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -25,6 +27,7 @@
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "axe-core": "^4.14.1",
     "jsdom": "^25.0.1",
     "typescript": "^5.5.4",
     "vite": "^5.4.3",

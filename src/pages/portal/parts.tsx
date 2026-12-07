@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Badge } from "../../components/ui";
+import { Badge, ErrorBanner } from "../../components/ui";
 import { shortRef, type StatusTone } from "./model";
 import "./portal.css";
 
@@ -33,7 +33,7 @@ export function Ref({ id, label = "Reference" }: { id: string; label?: string })
 }
 
 export function SectionCard({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
-  return <section className="pp-card" aria-label={title}><div className="pp-card-head"><h2>{title}</h2>{aside}</div>{children}</section>;
+  return <section className="pp-card"><div className="pp-card-head"><h2>{title}</h2>{aside}</div>{children}</section>;
 }
 
 export const BackLink = ({ to, children }: { to: string; children: ReactNode }) => <Link className="pp-back" to={to}>← {children}</Link>;
@@ -41,4 +41,47 @@ export const BackLink = ({ to, children }: { to: string; children: ReactNode }) 
 /** What this page cannot show yet, and why. Plain statements only; no fake controls. */
 export function Unavailable({ title, children }: { title: string; children: ReactNode }) {
   return <div className="pp-unavailable" role="note"><strong>{title}</strong><p>{children}</p></div>;
+}
+
+/** Per-page document title, so each page is distinguishable in tabs, history and by assistive technology. */
+export function usePageTitle(title: string) {
+  useEffect(() => {
+    const prev = document.title;
+    document.title = `${title} – GEPER Patient Portal`;
+    return () => { document.title = prev; };
+  }, [title]);
+}
+
+/**
+ * Report status (superseded / amended) comes only from /portal/me/trends. If that request fails the status shown would be
+ * incomplete, so say so instead of silently showing "Released".
+ */
+export function VersionInfoWarning({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (!failed) return null;
+  return <ErrorBanner message="We could not load the version information for your reports, so a report may be shown as current when a newer version exists. Please try again." onRetry={onRetry} />;
+}
+
+/**
+ * Modal confirmation built on the native <dialog>: the browser traps focus inside it, makes the rest of the page inert,
+ * handles Escape, and restores focus on close. (The shared ConfirmDialog does not trap focus.)
+ */
+export function PortalConfirm(props: { title: string; children: ReactNode; confirmLabel: string; busy?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const opener = document.activeElement as HTMLElement | null;
+    if (typeof el.showModal === "function") el.showModal(); else el.setAttribute("open", "");
+    el.querySelector<HTMLElement>("button")?.focus();
+    return () => { if (el.open && typeof el.close === "function") el.close(); opener?.focus(); };
+  }, []);
+  return (
+    <dialog ref={ref} className="pp-dialog" aria-labelledby="pp-dlg-title" onCancel={(e) => { e.preventDefault(); if (!props.busy) props.onCancel(); }}>
+      <h2 id="pp-dlg-title">{props.title}</h2>
+      <div>{props.children}</div>
+      <div className="pp-dialog-actions">
+        <button type="button" className="btn" onClick={props.onCancel} disabled={props.busy}>Cancel</button>
+        <button type="button" className="btn btn-primary" onClick={props.onConfirm} disabled={props.busy}>{props.busy ? "Working…" : props.confirmLabel}</button>
+      </div>
+    </dialog>
+  );
 }

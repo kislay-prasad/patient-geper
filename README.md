@@ -51,9 +51,18 @@ served from the **same origin** as the API.
      **preserving the `Host` header**. A prefix missing from this list is answered by the proxy and the UI breaks.
 3. If the UI is on a different host name than the API, add the UI origin to the API's `CLINICAL_ALLOWED_ORIGINS`
    (cookies are `SameSite=Strict`, so the two must still be the same *site*).
-4. Optional but recommended: apply `docs/backend-patches/0001-*.patch` (role/capability read + patient-login status)
+4. **Patient data headers** (the API sends none today): `Cache-Control: no-store` on `/portal/*` and `/auth/*`, `X-Content-Type-Options`, `Referrer-Policy`, frame and CSP headers — see `docs/PATIENT_PORTAL_FINAL_QA.md` §4. Run `npm run verify:dist` after every build.
+5. Optional but recommended: apply `docs/backend-patches/0001-*.patch` (role/capability read + patient-login status)
    to your backend build — **through that repository's own review process**. Without it the UI still works: it shows
    every area and relies on the server's 403s.
+
+## Patient portal QA
+
+```bash
+npm run test:e2e:portal      # 143 real-browser checks, 4 widths
+npm run test:e2e:portal-qa   # axe, keyboard/focus, password change, fault-injection (BROWSER=firefox|webkit where installed)
+```
+See `docs/PATIENT_PORTAL_FINAL_QA.md`, `PATIENT_PORTAL_TESTING.md`, `PATIENT_PORTAL_ACCEPTANCE.md`.
 
 ## Documentation
 

@@ -2,13 +2,13 @@
 
 | Layer | Location | Backend | Real integration? |
 |---|---|---|---|
-| Unit (view model, API-client quirk, components) | `src/__tests__` — 36 tests | `fetch` stubbed where needed | **No** — isolated logic only; never reported as integration |
-| Live API integration | `tests/integration/portal.test.ts` (+ `auth.test.ts`) — whole suite 70 pass / 10 skipped | **real** API + PostgreSQL, real patient sessions | **Yes** |
+| Unit (view model, API-client quirk, components) | `src/__tests__` — 39 tests | `fetch` stubbed where needed | **No** — isolated logic only; never reported as integration |
+| Live API integration | `tests/integration/portal.test.ts` (+ `auth.test.ts`) — whole suite 76 pass / 10 skipped | **real** API + PostgreSQL, real patient sessions | **Yes** |
 | Real browser | `tests/e2e/portal.mjs` — **143 checks**, 4 viewports | Chromium → Vite → **real** API | **Yes** |
 
-## Results (final run)
-`tsc` clean · unit **36/36** · integration **70 passed, 10 skipped** (the skipped 10 test an optional backend patch; unrelated to the portal) ·
-portal browser **143/143** · `npm run build` OK. The integration suite was run repeatedly (idempotent, including a real password change).
+## Results (final QA run — see FINAL_QA §3 for the full table)
+`tsc` clean · unit **39/39** · integration **76 passed, 10 skipped** (the skipped 10 test an optional backend patch; unrelated to the portal) ·
+portal browser **143/143** · QA browser **87/87** (dev server) and **87/87** (production build) · hospital/portal legacy browser **38/38** · `npm run build` + `verify:dist` OK. The integration suite was run repeatedly (idempotent, including a real password change).
 
 ## What is covered
 * **Login / logout**: real login form; wrong password message; cookie flags; logout ends the session *server-side* (replayed cookie → 401); only the scoped patient cookie is ever set; none on failure.
@@ -46,3 +46,25 @@ npm run test:integration                                   # also caches staff s
 npm run dev &
 PLAYWRIGHT_PATH="$(npm root -g)/playwright" node tests/e2e/portal.mjs
 ```
+
+---
+## Final QA additions
+| Layer | Command | What it adds | Real backend? |
+|---|---|---|---|
+| QA browser suite | `npm run test:e2e:portal-qa` | axe-core on login + 10 pages × 4 widths; page titles; focus/announcement after navigation; layout facts (max width, mobile nav height, timeline scale, 200 % text); dialog keyboard behaviour; **real password change in the browser** on the throwaway login (Rohan Iyer) and back; empty state; headers recorded | **yes** (real backend, real cookies) |
+| …same suite, **FAULT-INJECTION sections** | (same) | `page.route` aborts *one* request (`/portal/me/trends`, then `/portal/logout`) to prove failure handling; the follow-up checks (e.g. the server session was still live) use real requests | UI behaviour only — **not** counted as backend integration |
+| Hostile-input API tests | `npm run test:integration` | SQL-ish/traversal/huge ids, malformed/oversized/wrong-type login and password bodies, wrong methods → never ≥500, no internals; non-enumerating login errors; header recording | **yes** |
+| Production-build verifier | `npm run build && npm run verify:dist` | no loopback/dev credential/source map/console call/external URL in `dist/`; `/app/` base; sizes | n/a (static) |
+| Performance probe | `node scripts/measure-portal-performance.mjs` (needs `vite preview --port 4173`) | bytes, API calls per page and per click, cold timings, slow-mobile profile | **yes** |
+
+Run the QA suite against the production build: `npx vite preview --port 4173 --host 127.0.0.1` and `UI=http://127.0.0.1:4173 npm run test:e2e:portal-qa` (both use the real backend through the preview proxy).
+
+### Browser engines
+Chromium only. Firefox and WebKit could not be installed (`cdn.playwright.dev` is blocked by the sandbox network policy, HTTP 403) — **not tested**.
+`BROWSER=firefox npm run test:e2e:portal-qa` / `BROWSER=webkit …` (and `portal.mjs`) will run where those engines are installed.
+
+### Honesty notes (unchanged and new)
+* Release-side report rows remain SQL-seeded (see above); the portal read path is real.
+* The throwaway login's password is toggled between two fixed values by the integration test and the QA suite; both detect which is current, so either may run first.
+* The legacy hospital browser suite was re-run only to check that shared-file edits (`main.tsx` import order, `PatientLayout`, `PortalLogin`) did not regress staff screens: 38/38. Its screenshots were discarded (not committed).
+* Not covered: screen readers, Firefox/WebKit, real mobile devices, load, and a real production reverse proxy.

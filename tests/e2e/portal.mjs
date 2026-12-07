@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const pw = require(process.env.PLAYWRIGHT_PATH ?? "playwright"); // BROWSER=chromium|firefox|webkit (only engines installed with Playwright can run)
 const DEV = process.env.GEPER_DEV_DIR ?? "/home/user/geper-dev", UI = process.env.UI ?? "http://127.0.0.1:5173", API = process.env.GEPER_API_URL ?? "http://localhost:8000";
 const OUT = process.env.OUT ?? "docs/screenshots-portal";
 const seed = JSON.parse(readFileSync(`${DEV}/seed.json`, "utf8")), fx = JSON.parse(readFileSync(`${DEV}/seed_portal.json`, "utf8"));
@@ -13,7 +13,7 @@ const problems = [], consoleLines = [], pageErrors = [];
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const WIDTHS = [[390, 844, "mobile"], [768, 1024, "tablet"], [1024, 768, "laptop"], [1440, 900, "desktop"]];
 
-const browser = await chromium.launch();
+const browser = await pw[process.env.BROWSER ?? "chromium"].launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
 page.on("console", (m) => consoleLines.push(`${m.type()}: ${m.text()}`));

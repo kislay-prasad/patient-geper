@@ -2,24 +2,26 @@ import { Link } from "react-router-dom";
 import { Patient } from "../../services/sessions";
 import { portal } from "../../services/portal";
 import { useLoad } from "../../components/hooks";
+import { useVersionInfo } from "./data";
 import { Empty, ErrorBanner, Notice, PageHeader, Skeleton } from "../../components/ui";
 import { formatDate } from "../../utils/format";
-import { buildActivity, isStanding, newestFirst, progress, recordNotices, testCounts, testStatus } from "./model";
-import { ProgressBar, SectionCard, StatusBadge } from "./parts";
+import { buildActivity, isStanding, newestFirst, progress, progressTone, recordNotices, shortRef, testCounts, testStatus } from "./model";
+import { ProgressBar, SectionCard, StatusBadge, usePageTitle, VersionInfoWarning } from "./parts";
 
 // Every figure below is a count of rows returned by GET /portal/me/tests and /portal/me/reports. Nothing is estimated.
 export function PortalDashboard() {
+  usePageTitle("Home");
   const { user } = Patient.useSession();
   const tests = useLoad(() => portal.tests(), []);
   const reports = useLoad(() => portal.reports(), []);
-  const trends = useLoad(() => portal.trends().catch(() => []), []);
+  const trends = useVersionInfo();
   const failed = tests.error ?? reports.error;
   const loading = tests.loading || reports.loading;
   const t = tests.data ?? []; const r = reports.data ?? [];
   const c = testCounts(t);
   const available = r.filter((x) => isStanding(x) && !x.is_retracted).length;
-  const notices = recordNotices(t, r, trends.data ?? []);
-  const recent = newestFirst(t.map((o) => ({ ...o, released_at: o.created_at }))).slice(0, 4);
+  const notices = recordNotices(t, r, trends.points);
+  const recent = [...t].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4);
   const latest = newestFirst(r.filter(isStanding))[0];
   const first = user?.name.split(" ")[0];
   return (
@@ -28,6 +30,7 @@ export function PortalDashboard() {
       {failed && <ErrorBanner message={failed} onRetry={() => { tests.reload(); reports.reload(); }} />}
       {loading ? <Skeleton rows={4} /> : !failed && (
         <>
+          <VersionInfoWarning failed={trends.failed} onRetry={trends.reload} />
           {notices.map((n) => <Notice key={n.key} tone={n.tone} title={n.title}>{n.text} <Link to={n.to}>View</Link></Notice>)}
           <div className="pp-grid-stats" aria-label="Summary">
             <div className="pp-stat"><span className="n">{c.total}</span><span className="l">Total tests</span></div>
@@ -46,8 +49,8 @@ export function PortalDashboard() {
               {!recent.length ? <Empty title="You have no tests yet">When your clinician orders a test, it will appear here.</Empty> : (
                 <ul className="pp-list">{recent.map((o) => { const s = testStatus(o); const p = progress(o); return (
                   <li key={o.order_id}>
-                    <div className="pp-row"><Link to={`/portal/tests/${o.order_id}`}>Test ordered {formatDate(o.created_at)}</Link><StatusBadge tone={s.tone}>{s.label}</StatusBadge></div>
-                    <ProgressBar done={p.done} total={p.total} tone={s.tone === "info" ? "neutral" : s.tone} />
+                    <div className="pp-row"><Link to={`/portal/tests/${o.order_id}`}>Test ordered {formatDate(o.created_at)} · ref {shortRef(o.order_id)}</Link><StatusBadge tone={s.tone}>{s.label}</StatusBadge></div>
+                    <ProgressBar done={p.done} total={p.total} tone={progressTone(s.tone)} />
                   </li>); })}</ul>)}
             </SectionCard>
             <div>

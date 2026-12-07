@@ -2,7 +2,7 @@
 .p-shell{max-width:1040px;padding:0 20px 64px}
 .p-head{padding:18px 0 10px}
 .p-head .brand{font-size:1.25rem;letter-spacing:.2px}
-.p-nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;margin-bottom:28px;gap:2px}
+.p-nav{margin-bottom:28px;gap:2px}
 .p-nav a{white-space:nowrap;padding:12px 14px;min-height:44px;display:inline-flex;align-items:center}
 .p-shell main{min-width:0}
 .p-shell .page-header{margin-bottom:18px}
@@ -82,3 +82,17 @@
   .pp-card{padding:16px}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* ---- final QA fixes ---- */
+/* contrast: the pending-step text must reach 4.5:1 on its pale background (was ~4.2:1) */
+.p-shell .tone-pending{color:#4f5e6b}
+/* mobile navigation: wrap into two compact rows rather than three loose ones */
+.p-nav{flex-wrap:wrap;overflow-x:visible}
+@media (max-width:767px){.p-nav a{padding:10px 10px;font-size:.98rem}}
+.p-main:focus{outline:none}
+/* native <dialog> modal */
+.pp-dialog{border:0;border-radius:12px;padding:22px;max-width:480px;width:calc(100% - 32px);color:var(--ink);box-shadow:0 10px 40px rgba(10,25,35,.35)}
+.pp-dialog::backdrop{background:rgba(10,25,35,.55)}
+.pp-dialog h2{margin:0 0 .5rem}
+.pp-dialog-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.pp-chart .lane,.pp-chart .tick{font-size:12px}

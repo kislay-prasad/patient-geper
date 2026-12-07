@@ -2,20 +2,23 @@ import { Link, useParams } from "react-router-dom";
 import { portal } from "../../services/portal";
 import { ApiError } from "../../services/api-client";
 import { useLoad } from "../../components/hooks";
+import { useVersionInfo } from "./data";
 import { Empty, ErrorBanner, Notice, PageHeader, Skeleton } from "../../components/ui";
 import { formatDate, formatDateTime, UUID_RE } from "../../utils/format";
 import { isWithdrawn, newestFirst, reportStatus, shortRef, versionChain } from "./model";
-import { BackLink, Ref, SectionCard, StatusBadge, Unavailable } from "./parts";
+import { BackLink, Ref, SectionCard, StatusBadge, Unavailable, usePageTitle, VersionInfoWarning } from "./parts";
 import type { PortalReport, PortalWithdrawnReport } from "../../types/api";
 
 export function PortalReports() {
+  usePageTitle("My reports");
   const res = useLoad(() => portal.reports(), []);
-  const trends = useLoad(() => portal.trends().catch(() => []), []);
-  const points = new Map((trends.data ?? []).map((p) => [p.report_id, p]));
+  const trends = useVersionInfo();
+  const points = new Map(trends.points.map((p) => [p.report_id, p]));
   return (
     <>
       <PageHeader title="My reports" subtitle="Reports your hospital has released to you." />
       <Notice tone="info">This page shows that a report exists and its status. Report documents cannot be downloaded in the portal yet; please ask your clinician about your results.</Notice>
+      <VersionInfoWarning failed={trends.failed} onRetry={trends.reload} />
       {res.loading ? <Skeleton /> : res.error ? <ErrorBanner message={res.error} onRetry={res.reload} /> :
         !res.data?.length ? <Empty title="No reports released yet">When a report is released to you it will appear here.</Empty> : (
           <ul className="pp-list pp-card" aria-label="Reports">
@@ -36,6 +39,7 @@ export function PortalReports() {
 type Loaded = { report?: PortalReport; withdrawn?: PortalWithdrawnReport; missing?: boolean };
 
 export function PortalReportDetail() {
+  usePageTitle("Report details");
   const { reportId = "" } = useParams();
   const valid = UUID_RE.test(reportId);
   const res = useLoad<Loaded>(async () => {
@@ -47,8 +51,8 @@ export function PortalReportDetail() {
       throw e;
     }
   }, [reportId]);
-  const trends = useLoad(() => portal.trends().catch(() => []), []);
-  const pts = trends.data ?? [];
+  const trends = useVersionInfo();
+  const pts = trends.points;
   const chain = versionChain(reportId, pts);
   const point = pts.find((p) => p.report_id === reportId);
   const d = res.data;
@@ -65,6 +69,7 @@ export function PortalReportDetail() {
           </>
         ) : d?.report && (() => { const s = reportStatus(d.report, point); return (
           <>
+            <VersionInfoWarning failed={trends.failed} onRetry={trends.reload} />
             <PageHeader title={`Report released ${formatDate(d.report.released_at)}`} actions={<StatusBadge tone={s.tone}>{s.label}</StatusBadge>} />
             {s.key === "retracted" && <Notice tone="danger" title="This report has been retracted.">{s.description}</Notice>}
             {s.key === "superseded" && <Notice tone="warn" title="A newer version exists.">{s.description} <Link to={`/portal/reports/${point?.superseded_by_report_id}`}>View the newer version</Link></Notice>}
