@@ -262,7 +262,7 @@ test("a page whose code cannot be fetched says so instead of going blank", async
   problems = []; // the failure was the point of this test, and the browser reports it
 });
 
-test("sign-in shows the pencil title and tagline, writes it once, and respects reduced motion", async ({ page }) => {
+test("sign-in shows the pencil title in the box above the form, loops it, pauses it, and respects reduced motion", async ({ page }) => {
   const unwritten = () => page.locator(".gfp-ink path").evaluateAll((all) => all.filter((p) => getComputedStyle(p).visibility !== "visible" || Math.abs(parseFloat(getComputedStyle(p).strokeDashoffset)) > 0.01).length);
   await page.goto("/app/portal/login");
   const title = page.getByRole("img", { name: "MY GE FILE" });
@@ -274,12 +274,38 @@ test("sign-in shows the pencil title and tagline, writes it once, and respects r
   expect(box.width / box.height).toBeCloseTo(656 / 160, 1); // never stretched
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(page.locator(".auth-card").getByRole("img", { name: "MY GE FILE" })).toBeVisible();
+  expect(box.y + box.height).toBeLessThanOrEqual((await page.getByLabel("Email address").boundingBox())!.y);
+  await expect(page.getByText("Sign in to follow your genetic tests")).toHaveCount(0);
+  await expect(page.locator(".auth-card .logo")).toHaveCount(0);
+  await expect.poll(unwritten, { timeout: 8000, intervals: [100] }).toBeGreaterThan(0); // it writes again
+  await page.getByRole("button", { name: "Pause animation" }).click();
+  expect(await unwritten()).toBe(0);
+  await page.waitForTimeout(1000);
+  expect(await unwritten()).toBe(0);
   await check(page, "login-pencil");
+  await page.getByRole("button", { name: "Play animation" }).click();
+  await expect.poll(unwritten, { intervals: [100] }).toBeGreaterThan(0);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   await expect(title).toBeVisible();
   expect(await unwritten()).toBe(0);
+  await expect(page.getByRole("button", { name: /animation/ })).toHaveCount(0);
+});
+
+test("health trends is a calm empty state that leads to the timeline and requests no measurements", async ({ page }) => {
+  await signIn(page);
+  await h1(page, /Hello/);
+  const requests: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/portal/me/")) requests.push(r.url()); });
+  await nav(page, "Health trends");
+  await h1(page, "Health Trends");
+  await expect(page.getByRole("heading", { name: "No measurements are available" })).toBeVisible();
+  await check(page, "trends-empty");
+  expect(requests).toEqual([]);
+  await page.getByRole("link", { name: "View your timeline" }).click();
+  await h1(page, "Timeline");
 });
 
 test("no staff area exists", async ({ page }) => {

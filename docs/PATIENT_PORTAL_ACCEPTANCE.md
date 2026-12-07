@@ -22,7 +22,7 @@ Words used below: **Tested** = implemented and covered by a test that was run; *
 | Staff screen for wording and per-report approval | Not implemented | API only |
 | Findings or summary on screen | Blocked | no patient-safe content exists |
 | Timeline | Tested | recorded events only |
-| Health trends | Blocked | no measurements exist; the page says so |
+| Health trends | Blocked | no measurements exist; an explained empty state says so ([investigation](PATIENT_PORTAL_HEALTH_TRENDS.md)). With this change: unit 68, browser 48, integration 28 passed and 1 skipped |
 | Profile | Partial | read-only |
 | Privacy and consents | Partial | read-only; no withdrawal |
 | Settings | Partial | password change only; no preferences or session list |
@@ -51,8 +51,10 @@ on a busy machine. The test was corrected; the application was not changed.
 - Redesigned layout, navigation, dashboard, progress tracker, lists, timeline and sign-in. No API call, authentication,
   ownership rule or PDF code changed
 - A page that fails to load now says so and offers a reload instead of leaving the screen blank
-- The sign-in page writes "MY GE FILE" in pencil (ported from GEPER Ad Studio). It writes once and stays; with reduced
-  motion it is shown complete
+- The sign-in box writes "MY GE FILE" in pencil above the form (ported from GEPER Ad Studio), in a loop; clicking the
+  words pauses it, and with reduced motion it is shown complete and still. The box has no logo or visible title; the
+  "Patient Portal" heading remains for screen readers. Rerun after this change: typecheck and build pass, unit 68,
+  browser 45, integration 28 passed and 1 skipped
 - Open: a test whose report was withdrawn still reads "In progress", because the backend does not say which test a
   withdrawn report belongs to. The timeline has no paging. There is no hospital logo or name on the sign-in page: the
   hospital is not known before sign-in

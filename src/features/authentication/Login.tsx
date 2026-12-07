@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { Logo, Loading, Notice } from "../../components/common/ui";
+import { Loading, Notice } from "../../components/common/ui";
 import { ApiError, errorMessage } from "../../services/api-client";
 import { auth } from "../../services/auth";
 import type { OrganisationChoice } from "../../types/api";
@@ -50,14 +50,13 @@ export function Login() {
   return (
     <main className="auth-page with-about">
       <div className="auth-about">
-        <GeFilePencil />
         <p className="auth-headline">Your genetic tests and reports, in one place.</p>
       </div>
       <div className="auth-card">
         <div className="auth-brand">
-          <Logo size={88} />
-          <h1>Patient Portal</h1>
-          <p className="muted">Sign in to follow your genetic tests and see your reports.</p>
+          {/* the page keeps a heading for screen readers; on screen the pencil title stands in its place */}
+          <h1 className="sr-only">Patient Portal</h1>
+          <GeFilePencil />
         </div>
         {status === "loading" ? <Loading label="Checking your session" /> : (
           <form onSubmit={submit} noValidate>

@@ -247,11 +247,16 @@ describe("pages", () => {
     expect(screen.getByRole("navigation", { name: "Portal" })).toBeInTheDocument();
   });
 
-  it("health trends draws nothing and calls nothing", async () => {
+  it("health trends says no measurements are available, links to the timeline, draws nothing and calls nothing", async () => {
     const fn = await open("/portal/trends");
-    expect(await screen.findByRole("heading", { name: "Health trends are not available yet" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Health Trends" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No measurements are available" })).toBeInTheDocument();
+    expect(screen.getByText("This is not a statement about your health.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View your timeline" })).toHaveAttribute("href", "/portal/timeline");
     expect(calls(fn)).toEqual(["GET /portal/me"]);
-    expect(screen.queryByRole("img", { name: /chart|graph/i })).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    // the only figures a patient could take for a result would be digits: there are none
+    expect(screen.getByRole("main")).not.toHaveTextContent(/\d/);
   });
 
   it("profile and privacy are read-only", async () => {

@@ -259,6 +259,25 @@ dialog { border: 1px solid var(--line); border-radius: var(--radius); box-shadow
 dialog::backdrop { background: rgb(20 38 79 / .5); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1rem; }
 
+/* ── health trends: nothing to chart yet ── */
+.trends-state { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: center; justify-items: center; text-align: center; padding: 2rem 1.25rem; margin-bottom: 1.75rem; }
+.trends-state h2 { margin: 0 0 .5rem; }
+.trends-state p { max-width: 34rem; margin: 0 0 .6rem; }
+.trends-state .btn { margin-top: .4rem; }
+.trends-art { width: 100%; max-width: 18rem; height: auto; fill: none; stroke-linecap: round; }
+.trends-art-sheet { fill: var(--blue-soft); stroke: var(--blue-line); }
+.trends-art-rule { stroke: var(--blue-line); stroke-width: 5; }
+.trends-art-line { stroke: var(--blue-line); stroke-width: 2; }
+.trends-art-slot { fill: var(--surface); stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.trends-intended { list-style: none; margin: 0 0 var(--gap); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--gap); }
+.trends-intended .card { margin: 0; }
+.trends-intended h3 { margin: .65rem 0 .25rem; }
+.trends-intended p { margin: 0; font-size: var(--text-small); color: var(--muted); }
+.trends-icon { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--blue-soft); color: var(--blue); }
+@media (min-width: 64rem) {
+  .trends-state { grid-template-columns: 18rem minmax(0, 1fr); justify-items: start; text-align: left; gap: 2.5rem; padding: 2.25rem 2.5rem; }
+}
+
 /* ── sign-in ── */
 .auth-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 27rem); justify-content: center; align-content: center; gap: 2.5rem; padding: 1.5rem 1rem; }
 .auth-card { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-raised); padding: 1.75rem; }
@@ -267,15 +286,17 @@ dialog::backdrop { background: rgb(20 38 79 / .5); }
 .auth-brand .logo { margin-bottom: .5rem; }
 .auth-about { display: none; text-align: center; }
 .with-about .auth-about { display: grid; justify-items: center; align-content: center; gap: .75rem; }
-.gfp { display: block; width: min(100%, 22rem); height: auto; overflow: visible; }
+.gfp-box { position: relative; }
+.gfp { display: block; width: 100%; height: auto; overflow: visible; transition: opacity .7s ease; }
+.gfp-fading { opacity: 0; }
+.gfp-toggle { position: absolute; inset: 0; width: 100%; background: none; border: 0; padding: 0; border-radius: var(--radius-small); cursor: pointer; }
 .gfp-tip { pointer-events: none; opacity: 0; }
 .auth-headline { font-size: 1.15rem; line-height: 1.35; font-weight: 650; color: var(--navy); margin: 0; text-wrap: balance; }
-.auth-page.with-about { gap: 1.5rem; }
+.auth-page.with-about { gap: 1.5rem; background: #faf8f3; } /* sign-in only: off-white around the white box */
 
 @media (min-width: 60rem) {
   .auth-page.with-about { grid-template-columns: minmax(0, 30rem) minmax(0, 27rem); gap: 4rem; }
   .with-about .auth-about { gap: 1.5rem; }
-  .gfp { width: 100%; }
   .auth-headline { font-size: 1.5rem; }
 }
 @media (min-width: 72rem) {

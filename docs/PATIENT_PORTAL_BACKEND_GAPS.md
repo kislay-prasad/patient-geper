@@ -44,7 +44,7 @@ There is no patient-safe content field. The pipeline's run document is unreviewe
 
 | Capability | Today | What would be needed |
 |---|---|---|
-| Health trends | No longitudinal measurements exist. `/portal/me/trends` is report amendment history, not measurements. | `GET /portal/me/measurements` → `[{code, name, unit, points: [{observed_at, value, reference_low, reference_high, report_id}]}]`, from released reports only, with clinical sign-off of what may be charted |
+| Health trends | No longitudinal measurements exist. `/portal/me/trends` is report amendment history, not measurements. See [the investigation](PATIENT_PORTAL_HEALTH_TRENDS.md). | `GET /portal/me/measurements` → `[{code, name, unit, points: [{observed_at, value, reference_low, reference_high, report_id}]}]`, from released reports only, with clinical sign-off of what may be charted |
 | Profile editing | Staff only | A request-for-correction route that staff approve, rather than direct editing of clinical identity |
 | Consent withdrawal | `withdrawn_by` records a staff user | A patient-initiated request with an agreed meaning (what stops, what is retained) and an actor model for patients |
 | Forgotten password | Administrator reset only | Verified e-mail delivery and single-use, short-lived reset tokens |
