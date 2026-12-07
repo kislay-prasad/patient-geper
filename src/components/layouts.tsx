@@ -33,7 +33,7 @@ const NAV: { to: string; label: string; any?: string[] }[] = [
 function StaffNav() {
   const { can, known } = usePermissions();
   return <>{NAV.filter((n) => !n.any || can(...n.any)).map((n) => <NavLink key={n.to} to={n.to} className={cls}>{n.label}</NavLink>)}
-    {!known && <div className="who">Role information unavailable: all areas shown; the server still enforces access.</div>}</>;
+    {!known && <div className="who note">Role information unavailable: all areas shown; the server still enforces access.</div>}</>;
 }
 
 function StaffLayout() {

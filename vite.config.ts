@@ -13,7 +13,9 @@ import react from "@vitejs/plugin-react";
 // The SPA lives under /app because the API owns /portal/* (and the patient
 // cookie is scoped to Path=/portal).
 const target = process.env.GEPER_API_URL ?? "http://localhost:8000";
-const apiPaths = ["/auth", "/clinic", "/admin", "/portal"];
+// Every router prefix the backend mounts (verified against GET /openapi.json). A prefix missing here is
+// answered 404 by Vite, not by the API.
+const apiPaths = ["/auth", "/clinic", "/admin", "/portal", "/lab", "/review", "/exceptions"];
 
 export default defineConfig({
   base: "/app/",

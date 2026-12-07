@@ -21,8 +21,8 @@ describe("staff authentication", () => {
     expect(r.status).toBe(200); expect(r.body).toEqual({ user_id: account("adminA").user_id, org_id: ORG_A });
   });
   it("wrong password, missing TOTP and unknown user are all the same 401", async () => {
-    const a = await staffLoginRaw("adminA", "wrong-password-xyz", false);
-    const b = await staffLoginRaw("adminA", undefined, false); // right password, no TOTP
+    const a = await staffLoginRaw("auditorA", "wrong-password-xyz", false);
+    const b = await staffLoginRaw("auditorA", undefined, false); // right password, no TOTP
     const c = await call("POST", "/auth/login", { body: { email: "nobody@org-a.geper.test", password: "whatever-long-enough" } });
     for (const r of [a, b, c]) { expect(r.status).toBe(401); expect(r.body).toEqual({ detail: "Authentication failed." }); }
   });
