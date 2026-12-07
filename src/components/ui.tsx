@@ -50,7 +50,7 @@ export function Field({ label, htmlFor, error, hint, children }: { label: string
 
 /** Accessible modal confirmation (focus moves in, Escape cancels). */
 export function ConfirmDialog(props: {
-  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
+  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean; confirmDisabled?: boolean;
   error?: string | null; onConfirm: () => void; onCancel: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -70,7 +70,7 @@ export function ConfirmDialog(props: {
         {props.error && <ErrorBanner message={props.error} />}
         <div className="modal-actions">
           <button className="btn" onClick={props.onCancel} disabled={props.busy}>Cancel</button>
-          <button className={`btn ${props.danger ? "btn-danger" : "btn-primary"}`} onClick={props.onConfirm} disabled={props.busy}>
+          <button className={`btn ${props.danger ? "btn-danger" : "btn-primary"}`} onClick={props.onConfirm} disabled={props.busy || props.confirmDisabled}>
             {props.busy ? "Working…" : props.confirmLabel}
           </button>
         </div>
@@ -96,6 +96,31 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
     <div className="page-header">
       <div><h1>{title}</h1>{subtitle && <p className="muted">{subtitle}</p>}</div>
       {actions && <div className="page-actions">{actions}</div>}
+    </div>
+  );
+}
+
+/** Fresh authenticator code for step-up actions (the backend decides whether one is needed). */
+export function TotpField({ value, onChange, required, id = "totp" }: { value: string; onChange: (v: string) => void; required?: boolean; id?: string }) {
+  return (
+    <Field label="Authenticator code" htmlFor={id} hint={required ? "Required for this action." : "Needed only for sensitive changes (for example Approver or Administrator roles)."}>
+      <input id={id} inputMode="numeric" autoComplete="one-time-code" value={value} onChange={(e) => onChange(e.target.value)} maxLength={16} />
+    </Field>
+  );
+}
+
+export function Tabs({ children, label }: { children: ReactNode; label: string }) {
+  return <nav className="tabs" aria-label={label}>{children}</nav>;
+}
+
+/** Reveal-once secret (e.g. an invitation token). Never stored; cleared when dismissed. */
+export function OneTimeSecret({ label, value, onDismiss }: { label: string; value: string; onDismiss: () => void }) {
+  return (
+    <div className="banner banner-warn" role="alert" style={{ flexDirection: "column", alignItems: "stretch" }}>
+      <strong>{label}</strong>
+      <p style={{ margin: "4px 0" }}>This is shown once. Copy it now and hand it over securely; it cannot be shown again.</p>
+      <code style={{ background: "#fff", padding: 8, borderRadius: 6, userSelect: "all" }}>{value}</code>
+      <div style={{ marginTop: 8 }}><button className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(value)}>Copy</button> <button className="btn btn-sm" onClick={onDismiss}>I have copied it</button></div>
     </div>
   );
 }

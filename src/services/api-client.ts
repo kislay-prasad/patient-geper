@@ -37,7 +37,7 @@ export function onUnauthorized(realm: Realm, fn: Listener): () => void {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   /** Login-style calls: a 401 means "wrong credentials", not "session expired". */
@@ -111,10 +111,30 @@ export async function api<T = void>(path: string, opts: RequestOptions = {}): Pr
   return body as T;
 }
 
+// Fixed machine codes the backend returns in `detail` (read from admin_endpoints / onboarding_endpoints / credential_endpoints).
+const CODE_TEXT: Record<string, string> = {
+  step_up_failed: "This action needs a current authenticator code, and the code was missing or not accepted.",
+  last_administrator: "This would leave the organisation without an active Administrator.",
+  invitation_already_pending: "An invitation for this email is already pending.",
+  user_email_in_use: "That email is already used by a member of staff in this organisation.",
+  organisation_not_active: "The organisation is not active.",
+  invalid_email: "That email address is not valid.",
+  invalid_role: "That role is not valid.",
+  approver_basis_required: "An Approver needs a recorded basis for the qualification.",
+  approver_basis_not_applicable: "A basis applies only to the Approver role.",
+  invalid_expiry: "The expiry is not valid.",
+  below_clinical_floor: "That is below the minimum retention the platform allows.",
+  above_maximum: "That is above the maximum retention the platform allows.",
+  invalid_value: "That value is not valid.",
+  forbidden_origin: "The request was refused because it did not come from this site.",
+  second_factor_enrolment_required: "A second factor must be set up first.",
+};
+
 /** Human-readable message for any thrown value. */
 export function errorMessage(e: unknown, fallbackForbidden = "You do not have permission to do this."): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return e.detail;
+    if (CODE_TEXT[e.detail]) return CODE_TEXT[e.detail];
     if (e.isForbidden && !e.passwordChangeRequired) return fallbackForbidden;
     if (e.isUnauthorized) return "Your session has ended. Please sign in again.";
     if (e.isNotFound) return "That record could not be found.";
@@ -123,4 +143,18 @@ export function errorMessage(e: unknown, fallbackForbidden = "You do not have pe
     return e.detail;
   }
   return "Something went wrong. Please try again.";
+}
+
+/** Download a binary (e.g. a stored final-report artefact) through the same credentialed path. Never retried; 401 notifies the realm. */
+export async function download(path: string, filename: string): Promise<void> {
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) {
+    let body: unknown; try { body = await res.json(); } catch { /* not json */ }
+    const err = new ApiError(res.status, describe(res.status, body), body);
+    if (res.status === 401) unauthorizedListeners[realmOf(path)].forEach((fn) => fn());
+    throw err;
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

@@ -1,5 +1,23 @@
-import { api } from "./api-client";
-import type { CallerIdentity, ConsentView, OrderSummary, Page, PatientView, TestListItem } from "../types/api";
+import { api, ApiError } from "./api-client";
+import type { CallerAccess, CallerIdentity, StaffUser, ConsentView, OrderSummary, Page, PatientView, TestListItem } from "../types/api";
+
+/**
+ * Identity + roles. Prefers GET /auth/me/access (roles, capabilities, account state). If the backend does not serve it (404), falls
+ * back to GET /auth/me and marks the roles as unknown; the UI then shows everything and relies on the backend's 403s.
+ */
+export async function loadStaffUser(): Promise<StaffUser> {
+  try {
+    const a = await api<CallerAccess>("/auth/me/access");
+    if (a.password_change_required) throw new ApiError(403, "password_change_required");
+    return { user_id: a.user_id, org_id: a.org_id, roles: a.roles, capabilities: a.capabilities, mfaEnrolled: a.mfa_enrolled, accessKnown: true };
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
+      const me = await api<CallerIdentity>("/auth/me");
+      return { ...me, roles: [], capabilities: [], mfaEnrolled: null, accessKnown: false };
+    }
+    throw e;
+  }
+}
 
 export const staffAuth = {
   me: () => api<CallerIdentity>("/auth/me"),
@@ -48,4 +66,20 @@ export const adminPatientAccess = {
     api(`/admin/patient-logins/${encodeURIComponent(loginId)}/password`, { method: "POST", body: { password } }),
   unlock: (loginId: string) =>
     api(`/admin/patient-logins/${encodeURIComponent(loginId)}/unlock`, { method: "POST" }),
+};
+
+export const orderActions = {
+  create: (b: { patient_id: string; test_id: string; consent_id: string; required_scope: string; priority?: string; clinical_indication?: string }) =>
+    api<{ order_id: string }>("/clinic/orders", { method: "POST", body: b }),
+  place: (orderId: string) => api(`/clinic/orders/${encodeURIComponent(orderId)}/placement`, { method: "POST" }),
+  cancel: (orderId: string) => api(`/clinic/orders/${encodeURIComponent(orderId)}/cancellation`, { method: "POST" }),
+  get: (orderId: string) => api<OrderSummary>(`/clinic/orders/${encodeURIComponent(orderId)}`),
+};
+
+export const activation = {
+  inspect: (token: string) => api<{ org_name: string; email: string; purpose: string; roles: string[]; expires_at: string }>("/auth/activate/inspect", { method: "POST", body: { token }, expectUnauthorized: true }),
+  begin: (b: { token: string; password: string; full_name?: string }) =>
+    api<{ secret: string; provisioning_uri: string; backup_codes: string[]; ticket: string; email: string; org_name: string; purpose: string }>("/auth/activate/begin", { method: "POST", body: b, expectUnauthorized: true }),
+  complete: (b: { token: string; password: string; full_name?: string; ticket: string; totp_code: string }) => api("/auth/activate/complete", { method: "POST", body: b, expectUnauthorized: true }),
+  resetPassword: (b: { token: string; new_password: string }) => api("/auth/password-reset/complete", { method: "POST", body: b, expectUnauthorized: true }),
 };

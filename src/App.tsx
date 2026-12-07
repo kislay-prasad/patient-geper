@@ -6,6 +6,14 @@ import { Dashboard } from "./pages/hospital/Dashboard";
 import { PatientDirectory } from "./pages/hospital/Patients";
 import { RegisterPatient } from "./pages/hospital/Register";
 import { PatientRoutes } from "./pages/hospital/PatientDetail";
+import { Activate } from "./pages/Activate";
+import { StaffDirectory, StaffProfile, Invitations } from "./pages/hospital/Staff";
+import { OrganisationPage } from "./pages/hospital/Organisation";
+import { ActivityPage, AuditPage } from "./pages/hospital/ActivityAudit";
+import { LabOverview, IncomingOrders, SampleList, SampleDetail } from "./pages/hospital/Lab";
+import { OrdersPage, OrderDetail } from "./pages/hospital/Orders";
+import { ReportLookup, ReportWorkspace } from "./pages/hospital/Reports";
+import { RequireCapability } from "./permissions";
 import { StaffAccount } from "./pages/hospital/Account";
 import { PortalDashboard, PortalProfile, PortalReportDetail, PortalReports, PortalSettings, PortalTests, PortalTimeline } from "./pages/portal/Portal";
 
@@ -19,6 +27,7 @@ export function App() {
     <Routes>
       <Route element={<StaffArea />}>
         <Route path="/login" element={<StaffLogin />} />
+        <Route path="/activate" element={<Activate />} />
         <Route path="/hospital" element={<StaffGate />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
@@ -26,6 +35,21 @@ export function App() {
           <Route path="patients/register" element={<RegisterPatient />} />
           <Route path="patients/:patientId/*" element={<PatientRoutes />} />
           <Route path="account" element={<StaffAccount />} />
+          <Route path="orders" element={<RequireCapability any={["order.read"]}><OrdersPage /></RequireCapability>} />
+          <Route path="orders/:orderId" element={<RequireCapability any={["order.read"]}><OrderDetail /></RequireCapability>} />
+          <Route path="lab" element={<RequireCapability any={["sample.read"]}><LabOverview /></RequireCapability>} />
+          <Route path="lab/queue" element={<RequireCapability any={["order.read"]}><IncomingOrders /></RequireCapability>} />
+          <Route path="lab/samples" element={<RequireCapability any={["sample.read"]}><SampleList /></RequireCapability>} />
+          <Route path="lab/failed" element={<RequireCapability any={["sample.read"]}><SampleList failedOnly /></RequireCapability>} />
+          <Route path="lab/samples/:sampleId" element={<RequireCapability any={["sample.read"]}><SampleDetail /></RequireCapability>} />
+          <Route path="reports" element={<RequireCapability any={["report.read"]}><ReportLookup /></RequireCapability>} />
+          <Route path="reports/:reportId" element={<RequireCapability any={["report.read"]}><ReportWorkspace /></RequireCapability>} />
+          <Route path="staff" element={<RequireCapability any={["admin.staff"]}><StaffDirectory /></RequireCapability>} />
+          <Route path="staff/invitations" element={<RequireCapability any={["admin.invitations"]}><Invitations /></RequireCapability>} />
+          <Route path="staff/:userId" element={<RequireCapability any={["admin.staff"]}><StaffProfile /></RequireCapability>} />
+          <Route path="organisation" element={<RequireCapability any={["admin.organisation"]}><OrganisationPage /></RequireCapability>} />
+          <Route path="activity" element={<RequireCapability any={["admin.staff"]}><ActivityPage /></RequireCapability>} />
+          <Route path="audit" element={<RequireCapability any={["audit.read"]}><AuditPage /></RequireCapability>} />
         </Route>
       </Route>
 

@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from "react-router-dom";
-import { adminPatientAccess, consents, orders, patients } from "../../services/staff";
+import { adminPatientAccess, consents, orderActions, orders, patients } from "../../services/staff";
+import { patientLogins } from "../../services/admin";
+import { Can } from "../../permissions";
+import { GenomicsTab } from "./Genomics";
 import { errorMessage } from "../../services/api-client";
 import { useLoad, useSubmit } from "../../components/hooks";
 import { Badge, ConfirmDialog, Empty, ErrorBanner, Field, Notice, PageHeader, Pagination, Skeleton } from "../../components/ui";
@@ -28,7 +31,8 @@ export function PatientShell() {
         <NavLink end to="." className={tab}>Overview</NavLink>
         <NavLink to="orders" className={tab}>Orders &amp; tests</NavLink>
         <NavLink to="consent" className={tab}>Consent</NavLink>
-        <NavLink to="account" className={tab}>Account access</NavLink>
+        <Can any={["genome.read"]}><NavLink to="genomics" className={tab}>Genomics</NavLink></Can>
+        <Can any={["admin.patient_logins"]}><NavLink to="account" className={tab}>Account access</NavLink></Can>
       </nav>
       <Outlet context={{ patient: p } satisfies Ctx} />
     </>
@@ -42,12 +46,15 @@ export function PatientRoutes() {
         <Route index element={<Overview />} />
         <Route path="orders" element={<PatientOrders />} />
         <Route path="consent" element={<Consent />} />
+        <Route path="genomics" element={<GenomicsRoute />} />
         <Route path="account" element={<AccountAccess />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Route>
     </Routes>
   );
 }
+
+function GenomicsRoute() { const p = usePatient(); return <GenomicsTab patientId={p.patient_id} />; }
 
 function Overview() {
   const p = usePatient();
@@ -67,6 +74,35 @@ function Overview() {
   );
 }
 
+function NewOrder({ patient, onCreated }: { patient: PatientView; onCreated: () => void }) {
+  const [open, setOpen] = useState(false);
+  const tests = useLoad(() => (open ? orders.tests() : Promise.resolve([])), [open]);
+  const cons = useLoad(() => (open ? consents.list(patient.patient_id) : Promise.resolve(null)), [open, patient.patient_id]);
+  const [testId, setTestId] = useState(""); const [consentId, setConsentId] = useState(""); const [priority, setPriority] = useState("routine"); const [ind, setInd] = useState("");
+  const [err, setErr] = useState<string | null>(null); const { busy, run } = useSubmit();
+  const active = (cons.data?.items ?? []).filter((c) => c.status === "active");
+  const scope = active.find((c) => c.consent_id === consentId)?.scope;
+  const create = (e: FormEvent) => { e.preventDefault(); void run(async () => {
+    setErr(null);
+    try { await orderActions.create({ patient_id: patient.patient_id, test_id: testId, consent_id: consentId, required_scope: scope!, priority, ...(ind.trim() ? { clinical_indication: ind.trim() } : {}) }); setOpen(false); setTestId(""); setConsentId(""); setInd(""); onCreated(); }
+    catch (e2) { setErr(errorMessage(e2, "Only users with the Orderer role can create orders.")); }
+  }); };
+  return (
+    <Can any={["order.create"]}>
+      {!open ? <p><button className="btn btn-primary" onClick={() => setOpen(true)}>New order</button></p> : (
+        <form className="card form-narrow" onSubmit={create}><h2>New order</h2>
+          {err && <ErrorBanner message={err} />}
+          {cons.data && active.length === 0 && <Notice tone="warn">This patient has no active consent. Record consent first (Consent tab).</Notice>}
+          <Field label="Test" htmlFor="nt"><select id="nt" value={testId} onChange={(e) => setTestId(e.target.value)}><option value="">Select…</option>{(tests.data ?? []).filter((t) => t.status === "active").map((t) => <option key={t.test_id} value={t.test_id}>{t.name} ({t.assembly})</option>)}</select></Field>
+          <Field label="Consent" htmlFor="nc" hint="The order requires the scope of the consent you choose."><select id="nc" value={consentId} onChange={(e) => setConsentId(e.target.value)}><option value="">Select…</option>{active.map((c) => <option key={c.consent_id} value={c.consent_id}>{c.scope}</option>)}</select></Field>
+          <Field label="Priority" htmlFor="np"><select id="np" value={priority} onChange={(e) => setPriority(e.target.value)}><option>routine</option><option>urgent</option></select></Field>
+          <Field label="Clinical indication" htmlFor="ni"><input id="ni" value={ind} onChange={(e) => setInd(e.target.value)} maxLength={1000} /></Field>
+          <button className="btn btn-primary" disabled={busy || !testId || !consentId}>Create order</button> <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
+        </form>)}
+    </Can>
+  );
+}
+
 const PRIORITY_TONE = (p: string) => (p === "urgent" || p === "stat" ? "bad" : "neutral") as "bad" | "neutral";
 
 function PatientOrders() {
@@ -76,11 +112,12 @@ function PatientOrders() {
   // Test names come from the catalogue endpoint; if it is not permitted we fall back to the test id.
   const tests = useLoad(() => orders.tests().catch(() => []), []);
   const nameOf = (id: string) => tests.data?.find((t) => t.test_id === id)?.name ?? id;
-  if (res.loading) return <Skeleton />;
-  if (res.error) return <ErrorBanner message={res.error} onRetry={res.reload} />;
-  if (!res.data || res.data.items.length === 0) return <Empty title="No orders for this patient" />;
+  const list = res.loading ? <Skeleton /> : res.error ? <ErrorBanner message={res.error} onRetry={res.reload} /> : !res.data || res.data.items.length === 0 ? <Empty title="No orders for this patient" /> : null;
+  if (list) return <><NewOrder patient={p} onCreated={res.reload} />{list}</>;
+  if (!res.data) return null;
   return (
     <>
+      <NewOrder patient={p} onCreated={res.reload} />
       <Notice tone="info">The workflow state below is the order's stored state. It does not show laboratory progress; patients see derived progress stages in their own portal.</Notice>
       <div className="table-wrap"><table>
         <thead><tr><th>Order ID</th><th>Test</th><th>Priority</th><th>Ordered</th><th>Stored state</th><th>Placed</th></tr></thead>
@@ -157,6 +194,21 @@ function Consent() {
   );
 }
 
+function LoginStatusCard({ patientId, refreshKey }: { patientId: string; refreshKey: string | null }) {
+  const st = useLoad(() => patientLogins.status(patientId), [patientId, refreshKey]);
+  if (st.loading) return <Skeleton rows={2} />;
+  if (st.error) return <Notice tone="warn" title="Portal login status unavailable.">{st.error} (This needs the backend's patient-login status endpoint; see docs/BACKEND_GAPS.md.)</Notice>;
+  const d = st.data!;
+  if (!d.exists) return <div className="card"><h2>Portal login</h2><p>This patient has no portal login.</p></div>;
+  return (
+    <div className="card"><h2>Portal login</h2><dl className="dl">
+      <dt>Login ID</dt><dd><code>{d.patient_login_id}</code></dd><dt>Login email</dt><dd>{d.email}</dd>
+      <dt>Status</dt><dd>{d.disabled ? <Badge tone="bad">Disabled</Badge> : <Badge tone="good">Active</Badge>} {d.locked && <Badge tone="warn">Locked until {formatDateTime(d.locked_until!)}</Badge>} {d.password_reset_required && <Badge tone="info">Must change password</Badge>}</dd>
+      <dt>Created</dt><dd>{formatDateTime(d.created_at!)}</dd><dt>Password changed</dt><dd>{formatDateTime(d.password_changed_at!)}</dd></dl>
+      <p className="hint">Use the Login ID below to reset the password, unlock or disable this login.</p></div>
+  );
+}
+
 function AccountAccess() {
   const p = usePatient();
   const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
@@ -170,14 +222,10 @@ function AccountAccess() {
   }); };
   return (
     <>
-      <Notice tone="info" title="Portal access is separate from the patient record.">
-        The API does not report whether a patient already has a login, so this page cannot show it.
-        Creating a second login returns a conflict.
-      </Notice>
+      <LoginStatusCard patientId={p.patient_id} refreshKey={loginId} />
       {loginId && (
         <Notice tone="success" title="Portal login created.">
-          Login ID <code>{loginId}</code>. Keep this ID: it is needed to reset the password, unlock or disable the account, and the API provides no way to look it up afterwards.
-          Give the patient their password through a secure channel.
+          Login ID <code>{loginId}</code>. Give the patient their password through a secure channel.
         </Notice>
       )}
       <form className="card form-narrow" onSubmit={create} autoComplete="off">
@@ -187,18 +235,19 @@ function AccountAccess() {
         <Field label="Initial password" htmlFor="lp" hint="You choose it; it is never displayed again. The patient can change it after signing in."><input id="lp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
         <button className="btn btn-primary" disabled={busy || !email || !pw}>{busy ? "Creating…" : "Create login"}</button>
       </form>
-      <ManageLogin initialId={loginId ?? ""} />
+      <ManageLogin initialId={loginId ?? ""} patientId={p.patient_id} />
     </>
   );
 }
 
-function ManageLogin({ initialId }: { initialId: string }) {
+function ManageLogin({ initialId, patientId: _patientId }: { initialId: string; patientId: string }) {
+  const st = useLoad(() => patientLogins.status(_patientId), [_patientId, initialId]);
   const [id, setId] = useState(initialId);
   const [newPw, setNewPw] = useState("");
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [confirm, setConfirm] = useState<null | "disable" | "enable" | "reset" | "unlock">(null);
   const { busy, run } = useSubmit();
-  const effective = id || initialId;
+  const effective = id || initialId || st.data?.patient_login_id || "";
   const act = () => void run(async () => {
     if (!confirm) return;
     try {

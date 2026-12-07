@@ -57,3 +57,25 @@ describe("api client", () => {
     expect(errorMessage(new ApiError(500, "x"))).toMatch(/problem/);
   });
 });
+
+describe("portal.report 401 handling (live-verified backend quirk)", () => {
+  it("a 401 on a valid session becomes 'not available', not a sign-out", async () => {
+    const { portal } = await import("../services/portal");
+    const { onUnauthorized } = await import("../services/api-client");
+    let signedOut = 0; const off = onUnauthorized("patient", () => signedOut++);
+    const f = vi.fn(async (url: string) => url.includes("/reports/")
+      ? new Response(JSON.stringify({ detail: "Authentication failed." }), { status: 401, headers: { "content-type": "application/json" } })
+      : new Response(JSON.stringify({ patient_id: "p", name: "n", dob: "1990-01-01", sex: "F" }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", f);
+    await expect(portal.report("x")).rejects.toMatchObject({ status: 404 });
+    expect(signedOut).toBe(0); off(); vi.unstubAllGlobals();
+  });
+  it("a 401 on a dead session still signs the patient out", async () => {
+    const { portal } = await import("../services/portal");
+    const { onUnauthorized } = await import("../services/api-client");
+    let signedOut = 0; const off = onUnauthorized("patient", () => signedOut++);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Authentication failed." }), { status: 401, headers: { "content-type": "application/json" } })));
+    await expect(portal.report("x")).rejects.toMatchObject({ status: 401 });
+    expect(signedOut).toBe(1); off(); vi.unstubAllGlobals();
+  });
+});
