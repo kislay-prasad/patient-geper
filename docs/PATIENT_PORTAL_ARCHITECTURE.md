@@ -1,22 +1,52 @@
-# Patient portal — architecture
+# Architecture
+
+A patient-only single-page application (React 18, TypeScript, Vite, React Router, plain CSS, inline SVG icons) served at
+`/app/` from the **same origin** as the GEPER API, which owns `/portal/*`. It contains no staff, laboratory or
+administration code.
 
 ```
-src/pages/portal/
-  model.ts       pure view model (status, progress, version chains, activity, alerts, history points) — unit-tested, no React
-  parts.tsx      ProgressBar, Ref (short/full reference), SectionCard, Unavailable, StatusBadge, BackLink
-  Dashboard.tsx  Tests.tsx (list + detail)  Reports.tsx (list + detail)  History.tsx (SVG timeline)  Account.tsx (profile, privacy, settings)
-  Portal.tsx     barrel (keeps App.tsx imports stable)
-  portal.css     portal-only styles (selectors prefixed .pp-/.p-shell; no gradients; hospital UI unaffected)
-src/components/StageTracker.tsx   six-stage timeline (portal-only; alerts for QC failure / cancelled)
-src/utils/stages.ts               stage vocabulary + plain-language text per (stage,state)
-src/services/portal.ts            the 8 patient endpoints; sessions.tsx: Patient provider (separate from Staff)
-src/components/layouts.tsx        PatientGate / PatientLayout (portal part only)
+Browser ── https ── reverse proxy ──┬── /app/*     static build (dist/)
+                                    └── /portal/*  GEPER API ── PostgreSQL (row-level security)
 ```
-Principles: (1) the backend is the only source of data — every number is a count of returned rows; (2) unknown states are shown verbatim, never
-mapped to success; (3) failed QC / cancelled / withdrawn / retracted are visually and textually distinct and never green; (4) absent APIs are
-explicit "not available" states; (5) separate realm: provider mounted per area, no staff endpoint is imported by portal code;
-(6) responsive by CSS only: stats grid 4→2 columns, two-column dashboard → one below 1024px, tracker horizontal → vertical below 768px, nav scrolls horizontally inside its own box;
-(7) accessibility: skip link, landmark nav, `aria-current`, labelled progressbars (`aria-valuenow`), chart has an accessible name, **keyboard-focusable markers** and an equivalent data table, `role=alert` only for real alerts, 44px touch targets, reduced-motion respected.
 
-The hospital UI is not modified: `git diff` for this work touches no file under `src/pages/hospital`, staff services, or staff login; the only shared-file edits
-are `App.tsx` (portal routes), `layouts.tsx` (portal layout nav) and the patient section of `Login.tsx` (one message).
+## Source layout
+
+```
+src/
+  app/App.tsx              routes and the signed-in guard; pages other than the dashboard are loaded on demand
+  features/                authentication, dashboard, tests, reports, history, health-trends, profile, privacy, settings
+  components/              layout (shell, navigation), common (states, cards, dialog), tests (stage tracker)
+  services/                api-client + auth, patient, tests, reports, privacy: one function per real endpoint
+  hooks/useLoad.ts         loading / error / retry; stale answers ignored; nothing cached
+  utils/                   pure view logic: stages, report status, version chains, timeline
+  types/api.ts             response shapes
+  styles/app.css
+tests/ unit/ integration/ e2e/
+scripts/dev-backend/       disposable backend with synthetic data (development only)
+deploy/proxy/              reference reverse-proxy templates
+```
+
+There are no `history` or `trends` services: the timeline is derived from tests and reports, and health trends calls
+nothing because there is no data to ask for. There is no chart code for the same reason.
+
+## Routes (all under `/app`)
+
+`/portal/login`, `/portal/change-password`, `/portal/dashboard`, `/portal/tests`, `/portal/tests/:orderId`,
+`/portal/reports`, `/portal/reports/:reportId`, `/portal/timeline`, `/portal/trends`, `/portal/profile`,
+`/portal/privacy`, `/portal/settings`. Anything else leads to the dashboard (and so to sign-in).
+
+## Session
+
+`SessionProvider` asks `/portal/me` once. States: loading, authenticated, anonymous, password change required, error.
+The API client announces a lost session or a required password change, and the provider drops the patient record.
+The browser's cookie is the only credential; script cannot read it. Nothing is written to web storage.
+
+## Decisions
+
+- **Duplicate e-mail across hospitals:** after the password is proven, the patient chooses. Identities are never merged
+  or picked automatically.
+- **Identifiers in URLs** only select among the signed-in patient's own records; the server enforces ownership.
+- **Status is derived, never guessed:** cancelled and failed quality check override progress; unknown states say unknown.
+- **References** shown to patients are the first eight characters of an id, for quoting on the phone. They are not
+  guaranteed unique and the hospital system may not be searchable by them.
+- **No inline styles,** so the content security policy can forbid them.

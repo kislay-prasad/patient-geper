@@ -1,265 +1,177 @@
-#!/usr/bin/env python3
 """
-Seed the local GEPER Clinical dev backend through the backend's OWN code paths:
+SYNTHETIC development data for the patient portal. Nothing here is, or is derived from, a real person.
 
-  * organisations + first Administrator : `python -m clinical.provision`   (DataAccess.provision_organisation)
-  * everything else                     : the real HTTP API of the running service (staff login, enrolment, admin, clinic, lab)
-                                          -- so every row is created by the same DataAccess methods production uses,
-                                          under the real role/tenant-bound DB roles. No raw SQL anywhere.
+DEVELOPMENT ONLY. It refuses to run unless GEPER_DEV_SEED=disposable, the database host is the dev stack's own `db`,
+and the database is empty. It never drops or truncates anything.
 
-A second factor (TOTP) is MANDATORY for staff and cannot be switched off, so every staff account is genuinely enrolled
-(Administrator issues a one-time code -> /auth/enrol-second-factor/begin + /complete). The TOTP secrets and backup codes are
-saved to $DEV_ROOT/totp/<email>.json (throwaway dev material) so a test harness can log in; see totp_login.py.
+To build released reports it uses the backend's OWN test helpers, and so switches off, IN THIS SEED PROCESS ONLY, the
+same production gates the backend's test suite switches off: staff second factor, password policy and the signed-final-
+document release gate. The API server started afterwards runs with every production default.
 
-Run:  <venv>/bin/python seed.py            (API + postgres must be up: start.sh)
-Idempotent by state file: $DEV_ROOT/seed.json; a second run only prints the summary. To start over use reset.sh.
+Prints a JSON description of what it made (ids used by the integration, security and browser tests) to stdout.
 """
-from __future__ import annotations
 
-import sys
-sys.dont_write_bytecode = True
-import http.client
+import datetime as dt
+import hashlib
 import json
 import os
-import subprocess
+import pathlib
 import sys
-import time
-from pathlib import Path
+import tempfile
+import uuid
 
-import pyotp
+import psycopg
 
-DEV_ROOT = Path(os.environ.get("DEV_ROOT", "/home/user/geper-dev"))
-GEPER_SRC = Path(os.environ.get("GEPER_SRC", "/home/user/kislay-prasad/geper"))
-SECRETS = DEV_ROOT / "secrets"
-TOTP_DIR = DEV_ROOT / "totp"
-STATE = DEV_ROOT / "seed.json"
-API_HOST = os.environ.get("API_HOST", "127.0.0.1")
-API_PORT = int(os.environ.get("API_PORT", "8000"))
+DSN = os.environ.get("SEED_DSN", "")
+if os.environ.get("GEPER_DEV_SEED") != "disposable" or "@db:" not in DSN:
+    sys.exit("seed.py runs only inside the disposable dev stack (see stack.sh).")
 
-ADMIN_PW = {"A": "Geper-Dev-Admin-A-2026!", "B": "Geper-Dev-Admin-B-2026!"}
-TEMP_PW = "Geper-Dev-Temp-Handover-2026!"  # hand-over password an Administrator sets; replaced at enrolment
+# Development-only passwords for synthetic accounts.
+PASSWORD = "synthetic-portal-passphrase-41"
+TEMPORARY_PASSWORD = "temporary-synthetic-passphrase-52"
 
-# (key, role, full_name, registration_number)
-STAFF_A = [
-    ("orderer", "Orderer", "Dr Olivia Orderer", "REG-A-ORD-001"),
-    ("lab", "Lab technician", "Liam Labtech", "REG-A-LAB-001"),
-    ("interpreter", "Interpreter", "Dr Ines Interpreter", "REG-A-INT-001"),
-    ("approver", "Approver", "Dr Arun Approver", "REG-A-APR-001"),
-    ("auditor", "Auditor", "Aud Auditor", None),
-]
-STAFF_B = [("orderer", "Orderer", "Dr Beth Orderer", "REG-B-ORD-001")]
-APPROVER_BASIS = "Consultant clinical geneticist, registration REG-A-APR-001 (dev seed)"
+import clinical.data_access as data_access  # noqa: E402
+import clinical.password_policy as password_policy  # noqa: E402
+from clinical.bootstrap import apply_schema, ensure_roles  # noqa: E402
+from clinical.tests import test_w136_trends_retraction as helpers  # noqa: E402
 
-
-def pw(org: str, key: str) -> str:
-    return f"Geper-Dev-{key.capitalize()}-{org}-2026!"
-
-
-def email(org: str, key: str) -> str:
-    return f"{key}@org-{org.lower()}.geper.test"
-
-
-# ── tiny HTTP client with manual cookie handling (the cookies are Secure; we talk plain http to localhost) ──────────
-class Http:
-    def __init__(self):
-        self.cookies: dict[str, str] = {}
-
-    def call(self, method, path, body=None, expect=None):
-        conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self.cookies:
-            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
-        conn.request(method, path, json.dumps(body) if body is not None else None, headers)
-        r = conn.getresponse()
-        raw = r.read()
-        for h, v in r.getheaders():
-            if h.lower() == "set-cookie":
-                name, _, rest = v.partition("=")
-                self.cookies[name] = rest.split(";", 1)[0]
-        conn.close()
-        try:
-            data = json.loads(raw) if raw else None
-        except ValueError:
-            data = raw.decode(errors="replace")
-        if expect is not None and r.status not in (expect if isinstance(expect, tuple) else (expect,)):
-            sys.exit(f"FAILED {method} {path} -> {r.status} {data}  (body sent: { {k: ('***' if 'pass' in k else v) for k, v in (body or {}).items()} })")
-        return r.status, data
-
-
-# ── TOTP with the backend's replay guard in mind (a code is accepted once; steps must strictly increase; window +-1) ──
-class Totp:
-    def __init__(self, em: str, secret: str, last_step: int = -1):
-        self.email, self.secret, self.last = em, secret, last_step
-
-    def code(self) -> str:
-        """A code for the earliest acceptable step (> last used, <= now+1); sleeps if every acceptable step is already used."""
-        while True:
-            now_step = int(time.time()) // 30
-            step = max(now_step - 1, self.last + 1)
-            if step <= now_step + 1:
-                self.last = step
-                return pyotp.TOTP(self.secret).at(step * 30)
-            time.sleep(1)
-
-
-def save_totp(em, secret, backup_codes, last_step):
-    TOTP_DIR.mkdir(mode=0o700, exist_ok=True)
-    p = TOTP_DIR / f"{em}.json"
-    p.write_text(json.dumps({"email": em, "secret": secret, "backup_codes": backup_codes, "last_step_used": last_step}, indent=2))
-    p.chmod(0o600)
-
-
-def load_env_for_provision():
-    env = dict(os.environ)
-    env["CLINICAL_DSN"] = (SECRETS / "clinical_dsn").read_text().strip()
-    env["PYTHONPYCACHEPREFIX"] = str(DEV_ROOT / "pycache")
-    return env
-
-
-def provision(org_key, org_name, admin_email, full_name):
-    env = load_env_for_provision()
-    env["CLINICAL_FIRST_ADMIN_PASSWORD"] = ADMIN_PW[org_key]
-    r = subprocess.run(
-        [sys.executable, "-m", "clinical.provision", "--org-name", org_name, "--admin-email", admin_email,
-         "--full-name", full_name, "--hospital", org_name,
-         "--operating-context", "local frontend integration-test seed (dev only)", "--yes"],
-        cwd=GEPER_SRC, env=env, capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.exit(f"provision failed ({r.returncode}): {r.stderr.strip()}")
-    org_id = next(l.split("=", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("org_id="))
-    code = next(l.split("=", 1)[1].split()[0] for l in r.stderr.splitlines() if l.startswith("enrolment_code="))
-    return org_id, code
-
-
-def enrol(h: Http, org_id, em, password, code, new_password=None):
-    _, b = h.call("POST", "/auth/enrol-second-factor/begin",
-                  {"email": em, "org_id": org_id, "password": password, "enrolment_code": code}, expect=200)
-    t = Totp(em, b["secret"])
-    body = {"email": em, "org_id": org_id, "password": password, "enrolment_code": code, "ticket": b["ticket"], "totp_code": t.code()}
-    if new_password:
-        body["new_password"] = new_password
-    h.call("POST", "/auth/enrol-second-factor/complete", body, expect=204)
-    save_totp(em, b["secret"], b["backup_codes"], t.last)
-    return t
-
-
-def login(org_id, em, password, t: Totp) -> Http:
-    h = Http()
-    h.call("POST", "/auth/login", {"email": em, "org_id": org_id, "password": password, "totp_code": t.code()}, expect=204)
-    save_totp(em, t.secret, json.loads((TOTP_DIR / f"{em}.json").read_text())["backup_codes"], t.last)
-    return h
+data_access._STAFF_MFA_MANDATORY = False
+data_access.DataAccess._ENFORCE_FINAL_ARTIFACT_GATE = False
+password_policy.PASSWORD_POLICY_ENFORCED = False
 
 
 def main():
-    if STATE.exists():
-        print(f"already seeded ({STATE}); to start from scratch run reset.sh && setup.sh && start.sh && seed.py\n")
-        print(json.dumps(json.loads(STATE.read_text()), indent=2))
-        return
-    st: dict = {"orgs": {}, "accounts": [], "portal": [], "data": {}}
-    totps: dict[str, Totp] = {}
+    role_password = os.environ["SEED_ROLE_PASSWORD"]
+    conn = psycopg.connect(DSN, autocommit=False, connect_timeout=10)
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
+        if cur.fetchone()[0]:
+            sys.exit("seed.py: the database is not empty; refusing to touch it.")
+    ensure_roles(
+        conn,
+        app_password=role_password,
+        retention_password=role_password,
+        bound_passwords={r: role_password for r in ("clinical_web", "clinical_auth", "clinical_worker")},
+    )
+    apply_schema(conn)
+    conn.commit()
+    dao = data_access.DataAccess(conn)
 
-    # 1. organisations + first Administrators (provisioning CLI = DataAccess.provision_organisation)
-    org_codes = {}
-    for k, name in (("A", "Dev Hospital A"), ("B", "Dev Hospital B")):
-        oid, code = provision(k, name, email(k, "admin"), f"Admin {k}")
-        st["orgs"][k] = {"org_id": oid, "name": name}
-        org_codes[k] = code
-    print("orgs:", {k: v["org_id"] for k, v in st["orgs"].items()})
+    handle, path = tempfile.mkstemp(suffix=".vcf")
+    os.close(handle)
+    pathlib.Path(path).write_text(helpers.VCF_TEXT, encoding="utf-8")
+    vcf = (path, hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest())
 
-    # 2. enrol the two first admins (the one-time code printed by provisioning) and log them in
-    sessions: dict[tuple[str, str], Http] = {}
-    for k in ("A", "B"):
-        oid = st["orgs"][k]["org_id"]
-        em = email(k, "admin")
-        h = Http()
-        # the code goes through the same two public endpoints a person would use
-        t = enrol(h, oid, em, ADMIN_PW[k], org_codes[k])
-        totps[em] = t
-        sessions[(k, "admin")] = h
-        st["accounts"].append({"org": k, "org_id": oid, "email": em, "role": "Administrator", "password": ADMIN_PW[k]})
+    def catalogue(org_id, name):
+        test_id = uuid.uuid4()
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO tests (test_id, org_id, name, assembly, status, created_at) VALUES (%s,%s,%s,%s,%s,%s)",
+                (test_id, org_id, name, "GRCh38", "active", dt.datetime.now(dt.timezone.utc)),
+            )
+        conn.commit()
+        return test_id
 
-    # 3. staff: Administrator creates the account (hand-over password), grants the role, issues a one-time enrolment code;
-    #    the person enrols their own authenticator and replaces the hand-over password.
-    users: list[tuple[str, str, str, str, str, str]] = []  # org, key, role, full_name, reg, user_id
-    for k, staff in (("A", STAFF_A), ("B", STAFF_B)):
-        oid = st["orgs"][k]["org_id"]
-        adm = sessions[(k, "admin")]
-        for key, role, full_name, reg in staff:
-            em = email(k, key)
-            body = {"email": em, "password": TEMP_PW, "full_name": full_name, "hospital": st["orgs"][k]["name"]}
-            if reg:
-                body["registration_number"] = reg
-            _, u = adm.call("POST", "/admin/users", body, expect=201)
-            uid = u["user_id"]
-            if role != "Approver":
-                adm.call("POST", f"/admin/users/{uid}/roles", {"role": role}, expect=201)
-            users.append((k, key, role, full_name, reg, uid))
-    # Approver grant needs the granting Administrator's FRESH TOTP code (step-up); done last so a new 30 s step is available.
-    for k, key, role, full_name, reg, uid in users:
-        if role == "Approver":
-            adm = sessions[(k, "admin")]
-            adm.call("POST", f"/admin/users/{uid}/roles",
-                     {"role": "Approver", "basis": APPROVER_BASIS, "totp_code": totps[email(k, "admin")].code()}, expect=201)
-    for k, key, role, full_name, reg, uid in users:
-        oid = st["orgs"][k]["org_id"]
-        em = email(k, key)
-        _, c = sessions[(k, "admin")].call("POST", f"/admin/users/{uid}/mfa-enrolment-code", expect=201)
-        h = Http()
-        totps[em] = enrol(h, oid, em, TEMP_PW, c["code"], new_password=pw(k, key))
-        sessions[(k, key)] = h
-        st["accounts"].append({"org": k, "org_id": oid, "email": em, "role": role, "password": pw(k, key), "user_id": uid})
-        print(f"staff ok: {em} ({role})")
-    for a in st["accounts"]:
-        if a["role"] == "Administrator":
-            _, me = sessions[(a["org"], "admin")].call("GET", "/auth/me", expect=200)
-            a["user_id"] = me["user_id"]
+    orgs = {}
+    for tag, name, phone, email in (
+        ("north", "Synthetic North Hospital", "+00 000 000 100", "records@north.example.test"),
+        ("south", "Synthetic South Hospital", None, None),
+    ):
+        org_id = dao.create_organisation(name)
+        staff = helpers._staff(dao, conn, org_id, f"staff@{tag}.example.test")
+        with conn.cursor() as cur:
+            cur.execute("UPDATE organisations SET phone = %s, general_email = %s WHERE org_id = %s", (phone, email, org_id))
+        conn.commit()
+        orgs[tag] = {"org_id": org_id, "staff": staff, "name": name}
 
-    # 4. clinical data, org A (Administrator -> test catalogue; Orderer -> patients/consents/orders; Lab tech -> sample + QC)
-    A = sessions[("A", "admin")]
-    _, t1 = A.call("POST", "/admin/tests", {"name": "BRCA1/2 hereditary cancer panel", "assembly": "GRCh38", "genes": ["BRCA1", "BRCA2"]}, expect=201)
-    _, t2 = A.call("POST", "/admin/tests", {"name": "Cardiomyopathy panel", "assembly": "GRCh38", "genes": ["MYH7", "MYBPC3", "TNNT2"]}, expect=201)
-    O = sessions[("A", "orderer")]
-    _, p1 = O.call("POST", "/clinic/patients", {"name": "Asha Verma", "dob": "1984-03-12", "sex": "F"}, expect=201)
-    _, p2 = O.call("POST", "/clinic/patients", {"name": "Rohan Iyer", "dob": "1991-11-02", "sex": "M"}, expect=201)
-    _, c1 = O.call("POST", f"/clinic/patients/{p1['patient_id']}/consents", {"scope": "testing"}, expect=201)
-    _, c2 = O.call("POST", f"/clinic/patients/{p2['patient_id']}/consents", {"scope": "testing"}, expect=201)
-    _, o1 = O.call("POST", "/clinic/orders", {"patient_id": p1["patient_id"], "test_id": t1["test_id"], "consent_id": c1["consent_id"],
-                   "required_scope": "testing", "priority": "routine", "clinical_indication": "Family history of breast cancer"}, expect=201)
-    O.call("POST", f"/clinic/orders/{o1['order_id']}/placement", expect=204)
-    _, o2 = O.call("POST", "/clinic/orders", {"patient_id": p2["patient_id"], "test_id": t2["test_id"], "consent_id": c2["consent_id"],
-                   "required_scope": "testing", "clinical_indication": "Unexplained left ventricular hypertrophy"}, expect=201)  # left as DRAFT
-    L = sessions[("A", "lab")]
-    _, s1 = L.call("POST", f"/lab/orders/{o1['order_id']}/samples", {"sample_type": "blood", "condition_on_receipt": "acceptable"}, expect=201)
-    L.call("POST", f"/lab/samples/{s1['sample_id']}/qc", {"qc_status": "passed"}, expect=204)
-    st["data"]["A"] = {"tests": [t1["test_id"], t2["test_id"]], "patients": {"Asha Verma": p1["patient_id"], "Rohan Iyer": p2["patient_id"]},
-                       "consents": [c1["consent_id"], c2["consent_id"]],
-                       "orders": {"placed (Asha, BRCA)": o1["order_id"], "draft (Rohan, cardio)": o2["order_id"]},
-                       "samples": [s1["sample_id"]]}
+    def person(tag, name, email, password=PASSWORD, sex="F"):
+        org = orgs[tag]
+        patient_id = dao.create_patient(org["staff"], name, dt.date(1990, 4, 12), sex)
+        login_id = dao.enrol_patient_login(org["staff"], patient_id, email, password)
+        conn.commit()
+        return patient_id, login_id
 
-    # 5. org B: a test, a patient + consent + order, so B is not empty (and cross-tenant tests have something to probe)
-    BA, BO = sessions[("B", "admin")], sessions[("B", "orderer")]
-    _, bt = BA.call("POST", "/admin/tests", {"name": "Org B exome panel", "assembly": "GRCh38", "genes": ["TP53"]}, expect=201)
-    _, bp = BO.call("POST", "/clinic/patients", {"name": "Meera Nair", "dob": "1979-07-25", "sex": "F"}, expect=201)
-    _, bc = BO.call("POST", f"/clinic/patients/{bp['patient_id']}/consents", {"scope": "testing"}, expect=201)
-    _, bo = BO.call("POST", "/clinic/orders", {"patient_id": bp["patient_id"], "test_id": bt["test_id"], "consent_id": bc["consent_id"], "required_scope": "testing"}, expect=201)
-    BO.call("POST", f"/clinic/orders/{bo['order_id']}/placement", expect=204)
-    st["data"]["B"] = {"tests": [bt["test_id"]], "patients": {"Meera Nair": bp["patient_id"]}, "consents": [bc["consent_id"]], "orders": {"placed": bo["order_id"]}}
+    def run(tag, patient_id, test_name, upto):
+        org = dict(orgs[tag], test_id=catalogue(orgs[tag]["org_id"], test_name))
+        out = helpers._pipeline(dao, org, patient_id, vcf, upto, tag="synthetic")
+        conn.commit()
+        # the second approver is created once per organisation and reused
+        if "approver" in org:
+            orgs[tag]["approver"] = org["approver"]
+        return org, out
 
-    # 6. patient portal logins (Administrator enrols them; a different patient in each org)
-    for k, pname, pid, em in (("A", "Asha Verma", p1["patient_id"], "asha.verma@patient.geper.test"),
-                              ("B", "Meera Nair", bp["patient_id"], "meera.nair@patient.geper.test")):
-        password = f"Geper-Dev-Patient-{k}-2026!"
-        _, pl = sessions[(k, "admin")].call("POST", f"/admin/patients/{pid}/logins", {"email": em, "password": password}, expect=201)
-        st["portal"].append({"org": k, "org_id": st["orgs"][k]["org_id"], "patient": pname, "patient_id": pid, "email": em,
-                             "password": password, "patient_login_id": pl["patient_login_id"]})
+    def early(tag, patient_id, test_name, upto):
+        """An order that stops before analysis."""
+        staff = orgs[tag]["staff"]
+        consent = dao.record_consent(staff, patient_id, "testing")
+        order_id = dao.create_order(
+            staff,
+            patient_id=patient_id,
+            test_id=catalogue(orgs[tag]["org_id"], test_name),
+            required_scope="testing",
+            consent_id=consent,
+            priority="routine",
+            clinical_indication="synthetic",
+        )
+        if upto != "created":
+            dao.place_order(staff, order_id)
+        if upto in ("received", "qc_failed"):
+            sample = dao.receive_sample(staff, order_id, "blood")
+            if upto == "qc_failed":
+                dao.record_qc(staff, sample, "failed", "synthetic failure")
+        if upto == "cancelled":
+            dao.cancel_order(staff, order_id)
+        conn.commit()
+        return str(order_id)
 
-    for em, t in totps.items():  # persist the last TOTP step each account consumed (replay guard), incl. the Approver-grant step-up
-        meta = json.loads((TOTP_DIR / f"{em}.json").read_text())
-        save_totp(em, t.secret, meta["backup_codes"], t.last)
-    STATE.write_text(json.dumps(st, indent=2))
-    STATE.chmod(0o600)
-    print(json.dumps(st, indent=2))
+    # ── Alex: one of everything ──
+    alex, _ = person("north", "Alex Synthetic", "alex@example.test")
+    org, amended = run("north", alex, "Hereditary Cancer Panel", "released")
+    amendment_id = helpers._amend(dao, org, amended, reason="synthetic correction")
+    conn.commit()
+    org, withdrawn = run("north", alex, "Pharmacogenomic Panel", "released")
+    helpers.T0 = dt.datetime.now(dt.timezone.utc)  # the helper stamps this as the withdrawal time
+    helpers._tombstone(conn, orgs["north"]["org_id"], withdrawn["report_id"])
+    _, under_review = run("north", alex, "Cardiac Gene Panel", "under_review")
+    received = early("north", alex, "Carrier Screening", "received")
+    failed = early("north", alex, "Metabolic Panel", "qc_failed")
+    cancelled = early("north", alex, "Hearing Loss Panel", "cancelled")
+    research = dao.record_consent(orgs["north"]["staff"], alex, "research")
+    dao.withdraw_consent(orgs["north"]["staff"], research)
+    conn.commit()
+
+    # ── others ──
+    person("north", "Blair Nothingyet", "blair@example.test", sex="M")
+    sam_north, _ = person("north", "Sam Atnorth", "sam@example.test")
+    sam_south, _ = person("south", "Sam Atsouth", "sam@example.test")
+    _, south_run = run("south", sam_south, "Southern Panel", "released")
+    casey, casey_login = person("north", "Casey Mustchange", "casey@example.test")
+    dao.reset_patient_password(orgs["north"]["staff"], casey_login, TEMPORARY_PASSWORD)
+    person("north", "Dana Changer", "dana@example.test")
+    person("north", "Lee Locked", "lee@example.test")
+    conn.commit()
+
+    print(
+        json.dumps(
+            {
+                "password": PASSWORD,
+                "temporary_password": TEMPORARY_PASSWORD,
+                "organisations": {k: {"org_id": str(v["org_id"]), "name": v["name"]} for k, v in orgs.items()},
+                "alex": {
+                    "amended_order_id": str(amended["order_id"]),
+                    "original_report_id": str(amended["report_id"]),
+                    "amendment_report_id": str(amendment_id),
+                    "withdrawn_report_id": str(withdrawn["report_id"]),
+                    "unreleased_report_id": str(under_review["report_id"]),
+                    "received_order_id": received,
+                    "failed_order_id": failed,
+                    "cancelled_order_id": cancelled,
+                },
+                "south": {"report_id": str(south_run["report_id"]), "order_id": str(south_run["order_id"])},
+            },
+            indent=2,
+        )
+    )
 
 
-if __name__ == "__main__":
-    main()
+main()

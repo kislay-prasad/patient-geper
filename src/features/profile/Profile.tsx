@@ -1,0 +1,33 @@
+import { HospitalContact } from "../../components/common/HospitalContact";
+import { Card, Facts, Gate, Notice, PageHeader } from "../../components/common/ui";
+import { useLoad } from "../../hooks/useLoad";
+import { patient as patientApi } from "../../services/patient";
+import { formatDate, sexLabel } from "../../utils/format";
+
+export function Profile() {
+  const load = useLoad((s) => Promise.all([patientApi.getProfile(s), patientApi.getAccount(s)]));
+  return (
+    <>
+      <PageHeader title="Profile" intro="The details your hospital holds for you." />
+      <Gate load={load}>
+        {([me, account]) => (
+          <>
+            <Card title="Your details">
+              <Facts items={[
+                ["Full name", me.name],
+                ["Date of birth", formatDate(me.dob)],
+                ["Sex", sexLabel(me.sex)],
+                ["Sign-in email", account.email],
+                ["Hospital", account.organisation_name],
+              ]} />
+            </Card>
+            <Notice title="Something wrong?">
+              <p>You can't edit these details online. Please contact {account.organisation_name} to correct them.</p>
+              <HospitalContact account={account} />
+            </Notice>
+          </>
+        )}
+      </Gate>
+    </>
+  );
+}

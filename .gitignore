@@ -1,4 +1,6 @@
 node_modules
 dist
 *.local
-tests/integration/.session-cache.json
+test-results
+playwright-report
+.dev-stack

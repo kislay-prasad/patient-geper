@@ -1,14 +1,15 @@
 # GEPER patient portal — nginx REFERENCE configuration (template).
 #
 # STATUS: a template, NOT a deployed or approved configuration. The repository does not say which proxy the hospital will use
-# (see docs/PATIENT_PORTAL_DEPLOYMENT_ARCHITECTURE.md); nginx is the proxy the BACKEND's own docs verified against
-# (docs/DEPLOYMENT_SECURITY_HEADERS.md in the backend repository), so it is the reference recipe here. Verified only against a local
-# stand-in (scripts/proxy-standin), never against a real HTTPS staging host.
+# (see docs/PATIENT_PORTAL_DEPLOYMENT.md); nginx is the proxy the BACKEND's own docs verified against
+# (docs/DEPLOYMENT_SECURITY_HEADERS.md in the backend repository), so it is the reference recipe here. Never verified
+# against a real HTTPS staging host (docs/PATIENT_PORTAL_DEPLOYMENT.md records what was checked locally).
 #
-# Placeholders (@NAME@) are filled by whoever deploys it; scripts/proxy-standin/nginx-standin.sh shows one way to render it:
+# Placeholders (@NAME@) are filled by whoever deploys it:
 #   @STAGING_HOST@   the public host name (exact; every other Host is refused)         e.g. portal-staging.example.org
 #   @DIST_DIR@       absolute path of the built frontend (`npm run build` -> dist/)
 #   @API_UPSTREAM@   the GEPER API address reachable ONLY from this proxy              e.g. 127.0.0.1:8000
+#   @SNIPPET_DIR@    where the two rendered geper-headers-*.conf snippets are
 #   @TLS_CERT@ @TLS_KEY@   certificate chain and key for @STAGING_HOST@
 #   @HSTS@           staging: "max-age=300"; production (after HTTPS-only is confirmed and the domain owner accepts it): "max-age=31536000; includeSubDomains"
 #   @MONITOR_ALLOW@  address allowed to read /healthz and /readyz                        e.g. 127.0.0.1
@@ -79,8 +80,8 @@ server {
         add_header Cache-Control "no-cache" always;
     }
 
-    # ── the GEPER API (every prefix the backend mounts; verified against its OpenAPI) ─────────────────────────────────────────
-    location ~ ^/(auth|clinic|admin|portal|lab|review|exceptions)(/|$) {
+    # ── the patient API ONLY. Staff and administration prefixes are deliberately NOT forwarded by the patient host: they answer 404. ──
+    location ^~ /portal/ {
         proxy_pass http://@API_UPSTREAM@;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
@@ -92,6 +93,9 @@ server {
         proxy_read_timeout 60s;
         proxy_hide_header Cache-Control;                         # one value only (the backend sets no-store itself on a few routes)
         proxy_hide_header Pragma;
+        proxy_hide_header X-Content-Type-Options;                # the backend sends these on portal routes too: keep one of each
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Content-Security-Policy;
         proxy_hide_header X-Powered-By;
         proxy_hide_header Server;
         include @SNIPPET_DIR@/geper-headers-api.conf;

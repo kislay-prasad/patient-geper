@@ -1,0 +1,50 @@
+# API contract
+
+Every call the portal makes. Same origin, cookie authentication, JSON. No request carries a patient or organisation
+identity, except the optional `org_id` at sign-in, which is only honoured together with that organisation's own
+password. "Changed" and "New" refer to backend branch `patient-portal-backend`; **the portal does not work against a
+backend without it.**
+
+## Authentication
+
+| Call | Body | Answers |
+|---|---|---|
+| `POST /portal/login` (**changed**) | `{email, password, org_id?}` | 204 + cookie · 401 generic · 409 `{detail:"organisation_choice_required", organisations:[{org_id,name}]}` · 422 · 429 |
+| `POST /portal/logout` | none | 204 · 401 |
+| `POST /portal/password` | `{current_password, new_password}` | 204, session ended · 400 policy message · 401 · 429 |
+
+Before the change, `org_id` was required. Requests that send it behave as before, except that the e-mail is now matched
+without regard to case or surrounding spaces. 409 is answered only after the password has been verified.
+
+Cookie `clinical_patient_session`: `HttpOnly; Secure; SameSite=Strict; Path=/portal`.
+
+## Reading (all `GET`, all session-bound)
+
+| Path | Returns |
+|---|---|
+| `/portal/me` | `{patient_id, name, dob, sex}` (`patient_id` is not displayed) |
+| `/portal/me/account` (**new**) | `{email, password_changed_at, organisation_name, organisation_phone, organisation_email}` |
+| `/portal/me/tests` | `[{order_id, created_at, placed_at, cancelled_at, stages:[{stage, state}]}]` |
+| `/portal/me/test-details` (**new**) | `[{order_id, test_name, sample_received_at, quality_checked_at, analysis_completed_at}]` |
+| `/portal/me/reports` | released reports `{report_id, order_id, released_at, is_retracted}` or `{status:"withdrawn", report_id, released_at, withdrawn_at, notice}` |
+| `/portal/me/reports/{report_id}` | one of the above; withdrawn answers 410 with the notice |
+| `/portal/me/trends` | `[{report_id, order_id, released_at, amends_report_id, superseded_by_report_id, is_retracted}]` |
+| `/portal/me/consents` (**new**) | `[{scope, recorded_at, withdrawn_at, status:"active"|"withdrawn"|"replaced"}]` |
+
+Stages: `order, sample, qc, analysis, review, report`. States: `not_started, in_progress, completed, failed, cancelled`.
+Anything else is displayed as "Unknown".
+
+The genome routes (`/portal/me/genome/*`) are not used.
+
+## Status handling
+
+| Status | Meaning in the portal |
+|---|---|
+| 401 on any read | session ended: records dropped, sign-in shown |
+| 401 on `/portal/me/reports/{id}` | the portal re-checks `/portal/me`; if the session is good the report is "not available" (unknown and other people's ids look identical) |
+| 403 `password_change_required` | forced password change screen |
+| 410 | withdrawal notice |
+| 429, 5xx, network, 20 s timeout | plain-language message; reads retried once on network/502/503/504 |
+
+Portal responses now carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.

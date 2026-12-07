@@ -1,22 +1,60 @@
-# Patient portal — backend gaps
+# Backend gaps
 
-Each row: what is missing, the evidence, what the portal does instead, and the minimum the backend would need. The portal never
-calls a staff endpoint to fill a gap and never fabricates data.
+What the portal cannot do because the GEPER backend does not support it, or because a person has to decide first.
+The portal shows an honest notice or empty state in each case. Nothing here is simulated.
 
-| # | Missing capability | Evidence (live, patient session) | Portal behaviour | Backend requirement |
-|---|---|---|---|---|
-| 1 | **Report document view / download** | `GET /portal/me/reports/{id}/{download,document,file,pdf}` → 404; `reports` has no content column; release needs the S3 store | "Not available in the portal yet" state on report detail; no button, no file | patient-authorised, own-report-only streaming endpoint (or short-lived signed URL) that never exposes bucket/keys; audited; withdrawn reports excluded |
-| 2 | **Clinical measurements / results / reference ranges** | `/portal/me/trends` returns only report nodes + amendment edges | History page plots **dates only** and says so; "Measurements over time: not available" | `GET /portal/me/measurements` with value, unit, taken-at, reference range, source report id; patient-authorised and retraction-aware |
-| 3 | **Consent history and withdrawal** | `GET /portal/me/consents`, `/consent` → 404; staff consent routes are role-gated (must not be called) | Privacy page: not available, contact the hospital | read-own consent history; withdrawal request with audit trail and confirmation semantics decided by the founder |
-| 4 | **Notifications** | `GET /portal/me/notifications` → 404 | no feed, no unread count; derived **record alerts** (failed QC, withdrawn/retracted/superseded report) are shown and labelled as such | notification read model (events: status change, report released, account notice) + mark-read |
-| 5 | **Contact details** | `/portal/me` has four fields only; `/portal/me/contact`, `/profile` → 404 | "Not shown" card | read-own contact (and a policy for who may change it) |
-| 6 | **Test name / priority** | absent from `/portal/me/tests` | "Test name not shown"; priority omitted | add `test_name` (patient-safe label); priority only if the founder deems it patient-visible |
-| 7 | **Single-test detail** | `/portal/me/tests/{id}` → 404 | detail page filters the real list client-side; unknown id → not-found state, no request made with it | optional; list is sufficient while small |
-| 8 | **Stage timestamps** | only `created_at/placed_at/cancelled_at` | no per-stage dates are shown or invented | optional `stage_at` per stage |
-| 9 | **Withdrawn report ↔ test link** | withdrawn item has no `order_id` (by design) | withdrawn notice listed separately; its test shows "in progress" per the backend's stages | decide whether a withdrawn report's test should say so |
-| 10 | **Unknown/foreign report id returns 401** on a valid session | verified | client re-checks the session; shows "could not be found"; no sign-out | 404 for not-found, keep it identical for foreign ids |
-| 11 | **Silent live-session cap per login** | Postgres log: `mint_patient_session: too many live sessions for this login`; client sees generic 401 | login hint mentions it; Settings explains | safe distinct code (or evict oldest) |
-| 12 | **Lockout is indistinguishable from a wrong password** | generic 401 by design | message says repeated failures lock the account | keep (anti-enumeration); optionally a generic "try again later" code |
-| 13 | *(staff-side, observed)* `SessionExpired` surfaces as **500** on some staff routes under parallel requests (`bind_tenant: no live session`) | seen 3× in hospital browser runs, intermittent; cause not established | out of scope; portal handles any 5xx with a retry banner | map `SessionExpired` to 401 on every route |
-| 14 | **No `Cache-Control` / security headers on patient data** — *reclassified: by design (backend founder decision AUTH-11 puts them at the TLS-terminating proxy), so a **deployment requirement**, still unmet by every environment in the repositories* | measured on live `/portal/*` responses: no `Cache-Control`, `X-Content-Type-Options`, `Content-Security-Policy`, `X-Frame-Options`, `Strict-Transport-Security` (also none from the Vite server) | the SPA cannot set response headers; **the production reverse proxy must add them** (see FINAL_QA "Production deployment requirements") | emit `Cache-Control: no-store` (and `Pragma: no-cache`) on every `/portal/*` and `/auth/*` response, plus `X-Content-Type-Options: nosniff`; ideally the API, at minimum the proxy |
-| 15 | `/portal/me` returns the internal `patient_id` *(new evidence)* | live response has `{patient_id,name,dob,sex}` | the portal never displays or sends it; not needed by any page | drop it from the patient-facing payload (not needed by a patient client) |
+The contracts under "Proposed" are **suggestions only**. No such endpoint exists and the portal calls none of them.
+
+## Needs a human decision before it can be built
+
+### 1. Report document (PDF) download
+Signed final PDFs are stored (`report_final_artifacts`), but only staff routes serve them. They name the approver and
+list variants, both of which the patient API deliberately withholds, and `GEPER_CLINICAL_PLATFORM_SPEC.md` §16
+recommends no patient access in the first version. The portal says the document is not available online and shows the
+hospital's contact details.
+
+**Decide:** may patients download reports; which rendering (the signed clinical PDF or a patient version); any delay
+after release; whether a clinician must have discussed it first.
+
+**Proposed:** `GET /portal/me/reports/{report_id}/document`, off by default; session-bound ownership; released, not
+retracted, not withdrawn; digest verified before sending; streamed by the API (never a storage link);
+`Content-Disposition: attachment`, `Cache-Control: no-store`; every download audited.
+
+### 2. Report content and findings
+There is no patient-safe content field. The pipeline's run document is unreviewed output and must not be shown.
+**Proposed:** a reviewed `patient_summary` written and signed off with the report.
+
+## Not supported by the backend
+
+| Capability | Today | What would be needed |
+|---|---|---|
+| Health trends | No longitudinal measurements exist. `/portal/me/trends` is report amendment history, not measurements. | `GET /portal/me/measurements` → `[{code, name, unit, points: [{observed_at, value, reference_low, reference_high, report_id}]}]`, from released reports only, with clinical sign-off of what may be charted |
+| Profile editing | Staff only | A request-for-correction route that staff approve, rather than direct editing of clinical identity |
+| Consent withdrawal | `withdrawn_by` records a staff user | A patient-initiated request with an agreed meaning (what stops, what is retained) and an actor model for patients |
+| Forgotten password | Administrator reset only | Verified e-mail delivery and single-use, short-lived reset tokens |
+| Notifications | No model | Notification records and delivery preferences. The dashboard notices are derived from the patient's own records |
+| Session list, sign out everywhere | Not exposed | Patient routes over `patient_sessions` |
+| One test by id | List only | `GET /portal/me/tests/{order_id}` |
+| Pagination | All lists are complete | Cursor pagination, when volumes require it (the test list pages in the browser) |
+
+## Behaviour a patient may notice
+
+- **Twenty live sessions per patient.** `mint_patient_session` refuses a 21st session that has not been signed out or
+  reached its 24-hour limit. The sign-in is refused with the generic message. From the SQL, sessions that have only
+  idle-expired still count (not separately tested). Someone who signs in often and never signs out could be blocked
+  for up to a day. Observed while testing. **Recommended:** ignore idle-expired sessions, or end the oldest.
+- **A withdrawn report is not linked to its test.** The withdrawal item carries no `order_id`, and the test's report
+  stage returns to "not started", so that test reads as "In progress".
+- **A password change ends only the session that made it**, not the patient's other sessions.
+
+## Security and operational gaps (existing before this rebuild)
+
+- Sign-in and password-change throttles are in memory, per process.
+- No second factor for patients.
+- Reads of the patient record, tests, account and consents are not audited (report reads are). The three new routes
+  follow the same open ruling.
+- E-mail ownership is never verified.
+- No index on `lower(btrim(email))` in `patient_logins`; add one by migration before large volumes.
+- An address registered at more than three hospitals cannot sign in with e-mail alone; staff help is needed.
+- Two logins in one hospital differing only in letter case, with the same password, are refused until staff correct them
+  (new enrolments of this kind are now rejected; existing rows are untouched).

@@ -1,0 +1,32 @@
+// Regression guard: this application is for patients only.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = join(__dirname, "../..");
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
+const sources = walk(join(root, "src")).map((f) => ({ file: relative(root, f).replace(/\\/g, "/"), text: readFileSync(f, "utf8") }));
+const offenders = (pattern: RegExp) => sources.filter((s) => pattern.test(s.text)).map((s) => s.file);
+
+describe("patient-only application", () => {
+  it("has no staff, hospital-workflow or administration files", () => {
+    expect(sources.map((s) => s.file).filter((f) => /\/(hospital|staff|admin|doctor|lab)[^/]*\//i.test(f))).toEqual([]);
+  });
+
+  it("calls only patient endpoints", () => {
+    const paths = sources.flatMap((s) => [...s.text.matchAll(/\bapi(?:<[^(]*>)?\(\s*[`"]([^`"?]+)/g)].map((m) => m[1]));
+    expect(paths.length).toBeGreaterThan(8);
+    expect(paths.filter((p) => !p.startsWith("/portal/"))).toEqual([]);
+  });
+
+  it("has no staff route, link or control", () => {
+    expect(offenders(/["'`]\/(hospital|staff|admin|activate)\b|["'`]\/app\/login|staff (log|sign)[ -]?in/i)).toEqual([]);
+  });
+
+  it("stores nothing in the browser, logs nothing and loads nothing from third parties", () => {
+    expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie|serviceWorker/)).toEqual([]);
+    expect(offenders(/console\.|dangerouslySetInnerHTML/)).toEqual([]);
+    expect(offenders(/https?:\/\//)).toEqual([]);
+    expect(offenders(/style=\{/)).toEqual([]); // the content security policy forbids inline styles
+  });
+});

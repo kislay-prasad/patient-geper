@@ -1,8 +1,8 @@
 # GEPER patient portal — Caddy REFERENCE configuration (template). ALTERNATIVE to deploy/proxy/nginx/ — use ONE of them.
 #
 # STATUS: a template, NOT a deployed or approved configuration. The repository does not say which proxy the hospital uses; the backend's own
-# docs verified nginx, so nginx is the primary reference and this is an alternative. Verified only against a local stand-in
-# (scripts/proxy-standin/caddy-standin.sh, Caddy 2.6.2, self-signed certificate), never against a real HTTPS staging host.
+# docs verified nginx, so nginx is the primary reference and this is an alternative. Not verified in this rebuild,
+# and never against a real HTTPS staging host.
 #
 # Placeholders: @STAGING_HOST@  @DIST_DIR@  @API_UPSTREAM@  @HSTS@  @MONITOR_ALLOW@   (see the nginx template for their meaning)
 #   @TLS_DIRECTIVE@   `tls /path/cert.pem /path/key.pem` to use your own certificate, or empty to let Caddy obtain one automatically
@@ -14,7 +14,7 @@
 	http_port  @HTTP_PORT@
 	https_port @HTTPS_PORT@
 	# No `servers { trusted_proxies … }` on purpose: Caddy then believes X-Forwarded-* from nobody (this proxy is the edge). If another CDN/proxy sits
-	# IN FRONT of this one, name ITS addresses there (and read the client-address notes in docs/PATIENT_PORTAL_PROXY_SECURITY.md first).
+	# IN FRONT of this one, name ITS addresses there (and read the client-address notes in docs/PATIENT_PORTAL_DEPLOYMENT.md first).
 }
 
 (app_headers) {
@@ -87,8 +87,8 @@
 		respond 413
 	}
 
-	# the GEPER API (every prefix the backend mounts)
-	@api path /auth /auth/* /clinic /clinic/* /admin /admin/* /portal /portal/* /lab /lab/* /review /review/* /exceptions /exceptions/*
+	# the patient API ONLY: staff and administration prefixes are not forwarded by the patient host
+	@api path /portal/*
 	handle @api {
 		import api_headers
 		reverse_proxy @API_UPSTREAM@ {

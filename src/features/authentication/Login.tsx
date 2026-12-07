@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate, useLocation } from "react-router-dom";
+import { Logo, Loading, Notice } from "../../components/common/ui";
+import { ApiError, errorMessage } from "../../services/api-client";
+import { auth } from "../../services/auth";
+import type { OrganisationChoice } from "../../types/api";
+import { useSession } from "./session";
+
+export const REFUSED = "We couldn't sign you in. Check your email and password. After several failed attempts an account is locked for a while: wait before trying again, or contact your hospital.";
+
+export function Login() {
+  const { status, ended, refresh } = useSession();
+  const location = useLocation();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [choices, setChoices] = useState<OrganisationChoice[] | null>(null);
+  const [orgId, setOrgId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { document.title = "Sign in · GEPER Patient Portal"; }, []);
+  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+
+  const from = (location.state as { from?: string } | null)?.from;
+  if (status === "authenticated") return <Navigate to={from?.startsWith("/portal/") ? from : "/portal/dashboard"} replace />;
+  if (status === "password_change_required") return <Navigate to="/portal/change-password" replace />;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!email.trim() || !password) { setError("Enter your email address and password."); return; }
+    if (choices && !orgId) { setError("Choose which hospital you want to sign in to."); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await auth.login(email, password, choices ? orgId : undefined);
+      if (result.kind === "choose") setChoices(result.organisations);
+      else { setPassword(""); await refresh(); }
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? REFUSED : errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restart = () => { setChoices(null); setOrgId(""); setError(null); };
+
+  return (
+    <main className="auth-page">
+      <div className="auth-card">
+        <div className="auth-brand">
+          <Logo size={88} />
+          <h1>Patient Portal</h1>
+          <p className="muted">Sign in to follow your genetic tests and see your reports.</p>
+        </div>
+        {status === "loading" ? <Loading label="Checking your session" /> : (
+          <form onSubmit={submit} noValidate>
+            {ended === "expired" && <Notice tone="warn" title="Your session has expired">Please sign in again.</Notice>}
+            {ended === "signed_out" && <Notice tone="success">You have signed out.</Notice>}
+            {ended === "password_changed" && <Notice tone="success" title="Password changed">Sign in with your new password.</Notice>}
+            {ended === "sign_out_unconfirmed" && <Notice tone="warn" title="We couldn't confirm you were signed out">Close this browser, especially if it is shared.</Notice>}
+            {status === "error" && <Notice tone="warn">The service may be unavailable at the moment.</Notice>}
+            {error && <div ref={errorRef} tabIndex={-1}><Notice tone="danger">{error}</Notice></div>}
+
+            <label htmlFor="email">Email address</label>
+            <input id="email" type="email" autoComplete="username" value={email} maxLength={320} required onChange={(e) => { setEmail(e.target.value); if (choices) restart(); }} />
+            <label htmlFor="password">Password</label>
+            <input id="password" type="password" autoComplete="current-password" value={password} maxLength={1024} required onChange={(e) => { setPassword(e.target.value); if (choices) restart(); }} />
+
+            {choices && (
+              <fieldset>
+                <legend>You have records at more than one hospital. Which do you want to see?</legend>
+                {choices.map((c) => (
+                  <label key={c.org_id} className="choice">
+                    <input type="radio" name="organisation" value={c.org_id} checked={orgId === c.org_id} onChange={() => setOrgId(c.org_id)} />
+                    {c.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            <button type="submit" className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Signing in…" : choices ? "Continue" : "Sign in"}</button>
+            <details>
+              <summary>Forgotten your password, or no account yet?</summary>
+              <p>Contact your hospital. They create patient accounts and can reset your password. For your security this portal cannot reset a password by email.</p>
+            </details>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}

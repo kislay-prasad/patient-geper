@@ -1,33 +1,31 @@
 /// <reference types="vitest" />
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The GEPER session cookies are Secure + SameSite=Strict and the API refuses
-// state-changing requests whose Origin host differs from Host. The UI must
-// therefore be served from the SAME ORIGIN as the API. In development the
-// Vite server proxies the API paths and deliberately does NOT rewrite Host
-// (no changeOrigin), so Origin and Host agree. In production put both behind
-// one reverse proxy that preserves Host (or list the UI origin in
-// CLINICAL_ALLOWED_ORIGINS on the API).
-//
-// The SPA lives under /app because the API owns /portal/* (and the patient
-// cookie is scoped to Path=/portal).
+// The session cookie is Secure + SameSite=Strict and the API refuses state-changing requests from another origin, so the
+// UI must be served from the SAME ORIGIN as the API. The dev server proxies and deliberately keeps Host unchanged.
+// The SPA lives under /app because the API owns /portal/*. Only /portal is forwarded: this application calls nothing else.
 const target = process.env.GEPER_API_URL ?? "http://localhost:8000";
-// Every router prefix the backend mounts (verified against GET /openapi.json). A prefix missing here is
-// answered 404 by Vite, not by the API.
-const apiPaths = ["/auth", "/clinic", "/admin", "/portal", "/lab", "/review", "/exceptions"];
+const proxy = { "/portal": { target, changeOrigin: false } };
+
+// A second line of defence in the built page itself; the reverse proxy must send the real header (docs/PATIENT_PORTAL_SECURITY.md).
+// Build only: the dev server needs inline scripts for hot reload.
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
+const csp: Plugin = {
+  name: "csp-meta",
+  apply: "build",
+  transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
+};
 
 export default defineConfig({
   base: "/app/",
-  plugins: [react()],
-  server: {
-    port: 5173,
-    proxy: Object.fromEntries(apiPaths.map((p) => [p, { target, changeOrigin: false }])),
-  },
+  plugins: [react(), csp],
+  server: { port: Number(process.env.GEPER_UI_PORT ?? 5173), strictPort: true, proxy },
+  preview: { port: Number(process.env.GEPER_UI_PORT ?? 4173), strictPort: true, proxy },
   test: {
     environment: "jsdom",
     globals: true,
-    setupFiles: ["./src/test-setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["./tests/unit/setup.ts"],
+    include: ["tests/unit/**/*.test.{ts,tsx}"],
   },
 });
