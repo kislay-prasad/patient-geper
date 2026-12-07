@@ -134,6 +134,7 @@ test("service failure shows an error that can be retried", async ({ page }) => {
   await h1(page, "Hello, Alex");
   await page.route("**/portal/me/reports", (r) => r.fulfill({ status: 500, body: "Traceback: internal" }));
   await nav(page, "My reports");
+  await h1(page, "My reports"); // the dashboard being left has alerts of its own
   await expect(page.getByRole("alert")).toContainText("having a problem");
   await expect(page.getByText("Traceback")).toHaveCount(0);
   await check(page, "error");

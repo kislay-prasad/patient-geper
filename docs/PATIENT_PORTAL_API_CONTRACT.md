@@ -46,5 +46,5 @@ The genome routes (`/portal/me/genome/*`) are not used.
 | 410 | withdrawal notice |
 | 429, 5xx, network, 20 s timeout | plain-language message; reads retried once on network/502/503/504 |
 
-Portal responses now carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
-`Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+Portal responses now carry `Cache-Control: no-store`, refusals included. The API sets no other security header: the
+reverse proxy adds them (`deploy/proxy/`), as the backend's `docs/DEPLOYMENT_SECURITY_HEADERS.md` requires.

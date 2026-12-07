@@ -81,13 +81,11 @@ describe("requests and answers", () => {
     expect((await raw("/portal/me", {}, alex)).status).toBe(200);
   });
 
-  it("sends the private-response headers", async () => {
+  it("forbids caching and cross-origin reads of private answers", async () => {
     for (const path of PATHS) {
       const res = await raw(path, {}, alex);
       expect(res.status).toBe(200);
       expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
       expect(res.headers.get("access-control-allow-origin")).toBeNull();
     }
   });

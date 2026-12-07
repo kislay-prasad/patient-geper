@@ -132,7 +132,7 @@ Backend changes on a separate branch `patient-portal-backend`:
    accounts in several hospitals answer 409 with those hospitals' names and let the patient choose. Never pick
    silently, never merge.
 3. `GET /portal/me/account`, `/portal/me/test-details`, `/portal/me/consents`: session-bound, read-only.
-4. `no-store` and hardening headers on portal responses.
+4. `no-store` on portal responses (security headers stay with the reverse proxy).
 5. Case-insensitive duplicate refusal at enrolment.
 
 No schema migration is needed: the authenticator and request roles already hold the required column grants.

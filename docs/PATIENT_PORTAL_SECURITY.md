@@ -15,6 +15,7 @@ no independent security review or penetration test has been carried out.
 | Sign-in | One generic refusal; lockout; per-source throttle; fixed password-hashing work; choice offered only after the password is verified | backend `test_portal_email_login.py`, integration |
 | Passwords | Server policy (12+ characters, blocklist); assigned passwords must be replaced; malformed requests are never echoed | backend, integration, browser |
 | Caching | `no-store` on portal answers; fetches use `cache: "no-store"` | integration |
+| Security headers | set by the reverse proxy, not the API (existing backend decision AUTH-11) | nginx template run locally |
 | Browser storage and logs | No web storage, no `console`, no analytics, no third-party requests | unit guard, browser tests |
 | Injection into the page | React escaping, no raw HTML, CSP without inline script or style | unit guard; CSP active in browser tests |
 | Errors | Plain-language messages; server text shown only for password rules | unit, browser |

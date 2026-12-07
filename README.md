@@ -44,6 +44,13 @@ GEPER_API_URL=http://127.0.0.1:8765 npm run dev
 scripts/dev-backend/stack.sh down
 ```
 
+Those are Git Bash commands. PowerShell cannot run `.sh` files, and plain `bash` may start WSL instead, so from the
+repository folder use:
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" scripts/dev-backend/stack.sh up
+```
+
 Synthetic accounts and their development-only passwords are defined in `scripts/dev-backend/seed.py`. The seed switches
 off some production release gates in its own process so it can create released reports; never use it on a real database
 (it refuses anything but the stack's own empty one).
