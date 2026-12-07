@@ -90,8 +90,9 @@ function PatientLayout() {
           <NavLink to="/portal/dashboard" className={cls}>Home</NavLink>
           <NavLink to="/portal/tests" className={cls}>My tests</NavLink>
           <NavLink to="/portal/reports" className={cls}>My reports</NavLink>
-          <NavLink to="/portal/timeline" className={cls}>Timeline</NavLink>
+          <NavLink to="/portal/timeline" className={cls}>History</NavLink>
           <NavLink to="/portal/profile" className={cls}>My details</NavLink>
+          <NavLink to="/portal/privacy" className={cls}>Privacy</NavLink>
         </>}
         <NavLink to="/portal/settings" className={cls}>Settings</NavLink>
       </nav>

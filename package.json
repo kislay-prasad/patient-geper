@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e": "node tests/e2e/browser.mjs"
+    "test:e2e": "node tests/e2e/browser.mjs",
+    "test:e2e:portal": "node tests/e2e/portal.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

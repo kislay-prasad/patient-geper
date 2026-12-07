@@ -1,4 +1,5 @@
 # Patient portal
+> **Superseded for portal work by** `PATIENT_PORTAL_AUDIT.md`, `PATIENT_PORTAL_ARCHITECTURE.md`, `PATIENT_PORTAL_API_MAPPING.md`, `PATIENT_PORTAL_BACKEND_GAPS.md`, `PATIENT_PORTAL_TESTING.md` and `PATIENT_PORTAL_ACCEPTANCE.md`.
 
 Routes (under `/app/portal/*`): login, dashboard, profile, tests, reports (+detail), timeline, settings.
 Own session cookie (`clinical_patient_session`, `Path=/portal`), own provider; **no route takes a patient id**.

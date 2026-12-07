@@ -15,7 +15,7 @@ import { OrdersPage, OrderDetail } from "./pages/hospital/Orders";
 import { ReportLookup, ReportWorkspace } from "./pages/hospital/Reports";
 import { RequireCapability } from "./permissions";
 import { StaffAccount } from "./pages/hospital/Account";
-import { PortalDashboard, PortalProfile, PortalReportDetail, PortalReports, PortalSettings, PortalTests, PortalTimeline } from "./pages/portal/Portal";
+import { PortalDashboard, PortalHistory, PortalPrivacy, PortalProfile, PortalReportDetail, PortalReports, PortalSettings, PortalTestDetail, PortalTests } from "./pages/portal/Portal";
 
 // Staff and patient session providers are scoped to their own route areas: a staff page never
 // probes the portal session and a portal page never probes the staff session.
@@ -60,9 +60,12 @@ export function App() {
           <Route path="dashboard" element={<PortalDashboard />} />
           <Route path="profile" element={<PortalProfile />} />
           <Route path="tests" element={<PortalTests />} />
+          <Route path="tests/:orderId" element={<PortalTestDetail />} />
           <Route path="reports" element={<PortalReports />} />
           <Route path="reports/:reportId" element={<PortalReportDetail />} />
-          <Route path="timeline" element={<PortalTimeline />} />
+          <Route path="timeline" element={<PortalHistory />} />
+          <Route path="trends" element={<PortalHistory />} />
+          <Route path="privacy" element={<PortalPrivacy />} />
           <Route path="settings" element={<PortalSettings />} />
         </Route>
       </Route>

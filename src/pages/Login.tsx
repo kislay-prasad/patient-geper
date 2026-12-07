@@ -97,7 +97,7 @@ export function PortalLogin() {
       await refresh();
       nav("/portal/dashboard", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.isUnauthorized) setError("We could not sign you in. Check your details and try again. Too many failed attempts will lock your account for a while.");
+      if (err instanceof ApiError && err.isUnauthorized) setError("We could not sign you in. Check your details and try again. Too many failed attempts will lock your account for a while, and too many sign-ins left open on other devices can also prevent a new one: sign out there first.");
       else if (err instanceof ApiError && err.status === 429) setError("Too many attempts. Please wait a few minutes and try again.");
       else setError("The service could not be reached. Please try again.");
     }
