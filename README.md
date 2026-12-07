@@ -64,6 +64,12 @@ npm run test:e2e:portal-qa   # axe, keyboard/focus, password change, fault-injec
 ```
 See `docs/PATIENT_PORTAL_FINAL_QA.md`, `PATIENT_PORTAL_TESTING.md`, `PATIENT_PORTAL_ACCEPTANCE.md`.
 
+## Deployment preparation (proxy, headers, staging)
+
+The repositories do **not** identify the real reverse proxy; read `docs/PATIENT_PORTAL_DEPLOYMENT_ARCHITECTURE.md` first, then `PATIENT_PORTAL_PROXY_SECURITY.md`
+(reference nginx and Caddy configs in `deploy/proxy/`, templates only), `PATIENT_PORTAL_STAGING_CHECKLIST.md` and `PATIENT_PORTAL_GO_LIVE_READINESS.md`.
+`npm run check:proxy -- --base https://<host>` verifies the **observed** headers of a deployment (see its header comment); `npm run standin:nginx -- start` runs a local test proxy.
+
 ## Documentation
 
 `docs/` — `FRONTEND_ARCHITECTURE`, `BACKEND_API_MAPPING`, `ROLE_PERMISSION_MATRIX`, `HOSPITAL_WORKFLOW`, `PATIENT_PORTAL`,

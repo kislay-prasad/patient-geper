@@ -1,0 +1,122 @@
+# GEPER patient portal — Caddy REFERENCE configuration (template). ALTERNATIVE to deploy/proxy/nginx/ — use ONE of them.
+#
+# STATUS: a template, NOT a deployed or approved configuration. The repository does not say which proxy the hospital uses; the backend's own
+# docs verified nginx, so nginx is the primary reference and this is an alternative. Verified only against a local stand-in
+# (scripts/proxy-standin/caddy-standin.sh, Caddy 2.6.2, self-signed certificate), never against a real HTTPS staging host.
+#
+# Placeholders: @STAGING_HOST@  @DIST_DIR@  @API_UPSTREAM@  @HSTS@  @MONITOR_ALLOW@   (see the nginx template for their meaning)
+#   @TLS_DIRECTIVE@   `tls /path/cert.pem /path/key.pem` to use your own certificate, or empty to let Caddy obtain one automatically
+#   @HTTP_PORT@ @HTTPS_PORT@   80 / 443 in a real deployment
+# Caddy specifics worth knowing: it redirects HTTP→HTTPS automatically; it passes the original Host (with port) to the upstream by default
+# (which the backend's Origin check needs); a `header { … }` block that also deletes a header (`-Server`) is deferred until AFTER the upstream answered, so it REPLACES what the API sent (one value, not two). (Do not write `>Name` inside a block: Caddy 2.6 takes it literally.)
+# NEVER add: CORS headers, a Cookie rewrite, or `trusted_proxies` entries that are not your own edge.
+{
+	http_port  @HTTP_PORT@
+	https_port @HTTPS_PORT@
+	# No `servers { trusted_proxies … }` on purpose: Caddy then believes X-Forwarded-* from nobody (this proxy is the edge). If another CDN/proxy sits
+	# IN FRONT of this one, name ITS addresses there (and read the client-address notes in docs/PATIENT_PORTAL_PROXY_SECURITY.md first).
+}
+
+(app_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "@HSTS@"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+	}
+}
+(api_headers) {
+	header {
+		Cache-Control "no-store"
+		Pragma "no-cache"
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "@HSTS@"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+		-X-Powered-By
+	}
+}
+
+@STAGING_HOST@:@HTTPS_PORT@ {
+	@TLS_DIRECTIVE@
+	request_body {
+		max_size 1MB
+	}
+	log {
+		output file @LOG_FILE@
+		format filter {
+			wrap console
+			fields {
+				request>headers delete
+			}
+		}
+	}
+
+	# hashed static assets: a year, they carry no patient data
+	handle /app/assets/* {
+		import app_headers
+		header Cache-Control "public, max-age=31536000, immutable"
+		uri strip_prefix /app
+		root * @DIST_DIR@
+		file_server
+	}
+	# the SPA shell and every client-side route: revalidate
+	handle /app/* {
+		import app_headers
+		header Cache-Control "no-cache"
+		uri strip_prefix /app
+		root * @DIST_DIR@
+		try_files {path} /index.html
+		file_server
+	}
+	redir /app /app/ 301
+
+	# declared-oversize bodies (>= 1,000,000 bytes; the portal sends well under 1 kB): a proper 413 (request_body above also caps chunked bodies, which Caddy 2.6 reports as 502)
+	@toolarge header_regexp toolarge Content-Length ^[1-9][0-9]{6,}$   # declared length of 1,000,000 bytes or more
+	handle @toolarge {
+		import api_headers
+		respond 413
+	}
+
+	# the GEPER API (every prefix the backend mounts)
+	@api path /auth /auth/* /clinic /clinic/* /admin /admin/* /portal /portal/* /lab /lab/* /review /review/* /exceptions /exceptions/*
+	handle @api {
+		import api_headers
+		reverse_proxy @API_UPSTREAM@ {
+			# Host is passed through unchanged (with port) by default; overwrite, never append, the client address:
+			header_up X-Forwarded-For {remote_host}
+			header_up -X-Forwarded-Host
+		}
+	}
+
+	# health: only from the monitoring address
+	@health_ok {
+		path /healthz /readyz
+		remote_ip @MONITOR_ALLOW@
+	}
+	handle @health_ok {
+		import api_headers
+		reverse_proxy @API_UPSTREAM@
+	}
+
+	# everything else (including /docs and /openapi.json, which must stay off): 404 with the headers
+	handle {
+		import api_headers
+		respond 404
+	}
+
+	# errors Caddy itself generates (upstream down, body too large when chunked, …) must carry the headers as well
+	handle_errors {
+		import api_headers
+		respond "{http.error.status_code} {http.error.status_text}" {http.error.status_code}
+	}
+}

@@ -14,7 +14,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const WIDTHS = [[390, 844, "mobile"], [768, 1024, "tablet"], [1024, 768, "laptop"], [1440, 900, "desktop"]];
 
 const browser = await pw[process.env.BROWSER ?? "chromium"].launch();
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: process.env.IGNORE_HTTPS_ERRORS === "1" }); // IGNORE_HTTPS_ERRORS=1 only for a local self-signed stand-in
 const page = await ctx.newPage();
 page.on("console", (m) => consoleLines.push(`${m.type()}: ${m.text()}`));
 page.on("pageerror", (e) => pageErrors.push(String(e)));
@@ -129,6 +129,8 @@ await go("tests"); ok("after sign out a protected page redirects to login", /por
 // ── hygiene ──
 const leak = consoleLines.filter((l) => l.includes(asha.password) || l.includes(c2) || l.includes(cookie.value) || /password["']?\s*[:=]/i.test(l));
 ok("no credential, cookie value or password in the browser console", leak.length === 0, leak.join(" | "));
+const csp = consoleLines.filter((l) => /content security policy|refused to (load|apply|execute|connect)/i.test(l));
+ok("no Content-Security-Policy violation was reported by the browser", csp.length === 0, csp.slice(0, 3).join(" | "));
 ok("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
 const unexpectedConsole = consoleLines.filter((l) => l.startsWith("error:") && !/401|403|410|Failed to load resource/.test(l));
 ok("no unexpected console errors", unexpectedConsole.length === 0, unexpectedConsole.join(" | "));

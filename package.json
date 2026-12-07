@@ -13,7 +13,10 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "node tests/e2e/browser.mjs",
     "test:e2e:portal": "node tests/e2e/portal.mjs",
-    "test:e2e:portal-qa": "node tests/e2e/portal-qa.mjs"
+    "test:e2e:portal-qa": "node tests/e2e/portal-qa.mjs",
+    "check:proxy": "node scripts/check-proxy-headers.mjs",
+    "standin:nginx": "scripts/proxy-standin/nginx-standin.sh",
+    "standin:caddy": "scripts/proxy-standin/caddy-standin.sh"
   },
   "dependencies": {
     "react": "^18.3.1",

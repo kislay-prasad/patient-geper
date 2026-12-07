@@ -21,7 +21,7 @@ const PAGES = [["dashboard", "Home"], ["tests", "My tests"], [`tests/${fx.asha_o
   ["profile", "My details"], ["privacy", "Privacy and notifications"], ["settings", "Settings"]];
 
 const browser = await (pw[process.env.BROWSER ?? "chromium"]).launch();
-const mk = async (w = 1440, h = 900) => { const ctx = await browser.newContext({ viewport: { width: w, height: h } }); const p = await ctx.newPage();
+const mk = async (w = 1440, h = 900) => { const ctx = await browser.newContext({ viewport: { width: w, height: h }, ignoreHTTPSErrors: process.env.IGNORE_HTTPS_ERRORS === "1" }); const p = await ctx.newPage();
   p.on("console", (m) => consoleLines.push(`${m.type()}: ${m.text()}`)); p.on("pageerror", (e) => pageErrors.push(String(e))); return [ctx, p]; };
 const login = async (p, who, password = who.password) => { await p.goto(`${UI}/app/portal/login`); await p.waitForLoadState("networkidle");
   await p.fill("#org", who.org_id); await p.fill("#pemail", who.email); await p.fill("#ppw", password); await p.getByRole("button", { name: /sign in/i }).click(); };
@@ -62,7 +62,7 @@ const axe = async (p) => { await p.evaluate(axeSrc); return p.evaluate(() => axe
   const scale = await p.evaluate(() => { const s = document.querySelector("svg.pp-chart"); const vb = s.viewBox.baseVal.width; return s.getBoundingClientRect().width / vb; });
   ok(`mobile timeline is drawn at ~1:1 so its 12px labels stay ~12px (scale ${scale.toFixed(2)})`, scale > 0.95 && scale < 1.05, String(scale));
   for (const path of ["dashboard", "tests", "reports", "timeline", "settings", "profile"]) {
-    await go(p, path); await p.addStyleTag({ content: "html{font-size:32px!important}" });
+    await go(p, path); await p.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important")); // CSSOM, so a strict CSP (style-src 'self') does not block it
     ok(`200% text at 390px, ${path}: no horizontal overflow`, (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1);
   }
   // ── 4. dialog keyboard behaviour (native <dialog>) ──
@@ -127,12 +127,20 @@ const axe = async (p) => { await p.evaluate(axeSrc); return p.evaluate(() => axe
   await ctx.close();
 }
 
-// ── 8. response headers on patient data (recorded as a finding, see docs) ──
+// ── 8. response headers on patient data, as the BROWSER receives them ──
+// (A client-side navigation does not reset Playwright's load state, so wait for the specific response instead.)
+// EXPECT_PROXY_HEADERS=1 (set when the UI is reached through a header-adding proxy) turns this into assertions; otherwise it only records.
 {
-  const [ctx, p] = await mk(); let hdr; p.on("response", (r) => { if (new URL(r.url()).pathname === "/portal/me/tests") hdr = r.headers(); });
-  await login(p, asha); await p.waitForURL(/dashboard/); await p.waitForLoadState("networkidle");
-  info(`/portal/me/tests response headers of interest: cache-control=${hdr?.["cache-control"] ?? "(none)"}; x-content-type-options=${hdr?.["x-content-type-options"] ?? "(none)"}; content-security-policy=${hdr?.["content-security-policy"] ? "present" : "(none)"}`);
-  await signOut(p); await ctx.close();
+  const [ctx, p] = await mk(); await p.goto(`${UI}/app/portal/login`); await p.waitForLoadState("networkidle");
+  const wait = p.waitForResponse((r) => new URL(r.url()).pathname === "/portal/me/tests", { timeout: 15000 });
+  await login(p, asha); const resp = await wait; const hdr = await resp.allHeaders();
+  const seen = { "cache-control": hdr["cache-control"], "x-content-type-options": hdr["x-content-type-options"], "strict-transport-security": hdr["strict-transport-security"], csp: hdr["content-security-policy"] ? "present" : undefined };
+  info(`/portal/me/tests as received by the browser: ${JSON.stringify(seen)}`);
+  if (process.env.EXPECT_PROXY_HEADERS === "1") {
+    ok("browser receives Cache-Control: no-store on patient data", /no-store/i.test(hdr["cache-control"] ?? ""), String(hdr["cache-control"]));
+    ok("browser receives X-Content-Type-Options: nosniff, HSTS and a CSP with frame-ancestors on patient data", hdr["x-content-type-options"] === "nosniff" && !!hdr["strict-transport-security"] && /frame-ancestors/.test(hdr["content-security-policy"] ?? ""));
+  }
+  await p.waitForURL(/dashboard/); await signOut(p); await ctx.close();
 }
 
 await browser.close();
@@ -140,6 +148,8 @@ const bad = results.filter((r) => !r.p);
 const leaked = consoleLines.filter((l) => /password|cookie|session|token|secret/i.test(l));
 ok("browser console contains no sensitive terms", leaked.length === 0, leaked.join(" | "));
 ok("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
+const cspLines = consoleLines.filter((l) => /content security policy|refused to (load|apply|execute|connect)/i.test(l));
+ok("no Content-Security-Policy violation was reported by the browser", cspLines.length === 0, cspLines.slice(0, 3).join(" | "));
 const nonTrivial = consoleLines.filter((l) => /^(error|warning)/.test(l) && !/Failed to load resource|net::ERR|aborted/i.test(l));
 info(`console error/warning lines (excluding deliberate fault-injection aborts): ${nonTrivial.length}${nonTrivial.length ? " -> " + nonTrivial.slice(0, 3).join(" | ") : ""}`);
 const failed = results.filter((r) => !r.p).length;

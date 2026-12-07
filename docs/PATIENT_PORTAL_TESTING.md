@@ -68,3 +68,12 @@ Chromium only. Firefox and WebKit could not be installed (`cdn.playwright.dev` i
 * The throwaway login's password is toggled between two fixed values by the integration test and the QA suite; both detect which is current, so either may run first.
 * The legacy hospital browser suite was re-run only to check that shared-file edits (`main.tsx` import order, `PatientLayout`, `PortalLogin`) did not regress staff screens: 38/38. Its screenshots were discarded (not committed).
 * Not covered: screen readers, Firefox/WebKit, real mobile devices, load, and a real production reverse proxy.
+
+---
+## Reverse-proxy preparation additions
+| Tool | What it does | Evidence level |
+|---|---|---|
+| `scripts/check-proxy-headers.mjs` (`npm run check:proxy`) | observes real HTTP responses of a deployed URL: TLS, redirect, headers per endpoint category, cookie attributes, no-CORS, caching, Origin protection, logout invalidation | run against the **bare backend** (FAIL, as expected), **nginx 1.24.0** and **Caddy 2.6.2** local stand-ins (185 PASS / 0 FAIL each), a mutation, and the production profile — **never against a real HTTPS host** |
+| `scripts/proxy-standin/{nginx,caddy}-standin.sh` | private localhost proxy + self-signed cert in front of the dev backend and `dist/` | test harness only |
+| `IGNORE_HTTPS_ERRORS=1`, `EXPECT_PROXY_HEADERS=1` (browser suites) | run the suites through an HTTPS stand-in; assert the browser receives `no-store`/nosniff/HSTS/CSP on patient data; fail on any CSP violation | local stand-in only |
+Through both stand-ins with the strict CSP: `portal.mjs` 144/144 and `portal-qa.mjs` 90/90. Fresh direct runs: unit 39/39, integration 76 + 10 skipped, `portal.mjs` 144/144 (143 + the new CSP-violation check), `portal-qa.mjs` 88/88.

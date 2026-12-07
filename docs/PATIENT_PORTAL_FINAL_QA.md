@@ -97,7 +97,7 @@ Re-verified live this session (integration + browser): staff session refused by 
 | Severity | Finding | Status |
 |---|---|---|
 | High | none open | — |
-| Medium | **No `Cache-Control: no-store` or security headers on patient data** (F14, gap #14) | **open — needs reverse-proxy config (below); not an SPA or tested-fixable issue** |
+| Medium | **No `Cache-Control: no-store` or security headers on patient data** (F14, gap #14) | **open — a proxy responsibility by design (AUTH-11); reference config and an automated checker now exist (`PROXY_SECURITY`), but nothing is verified on a real environment** |
 | Low | `/portal/me` returns the internal `patient_id` (gap #15) | open, backend; the UI never uses it |
 | Low | Silent session cap, lockout ≈ wrong password (gaps #11, #12) | open, backend, by design |
 
@@ -112,7 +112,7 @@ Not weakened: no backend or auth control was relaxed for any test; the UI still 
 ## 4. Production deployment requirements (verified where marked)
 1. **Same origin.** Serve `dist/` at `/app/` and proxy `/auth /clinic /admin /portal /lab /review /exceptions` to the API **preserving `Host`** (a missing prefix 404s at the proxy). Verified in dev through Vite and through `vite preview`; production proxy itself **not** tested here (no proxy available, no deployment authorised).
 2. **HTTPS only.** Cookies are `Secure`; a browser will not return them over plain HTTP on a real hostname (Chromium relaxes this for `localhost`/`127.0.0.1`, other engines may not — untested). Add HSTS at the proxy.
-3. **Headers the proxy must add** (gap #14; none are sent today): on `/portal/*` and `/auth/*`: `Cache-Control: no-store`; everywhere: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` (or CSP `frame-ancestors 'none'`), and a CSP such as `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. The build uses no inline scripts/styles except React `style` attributes (progress bars, chart), so `style-src` may need `'unsafe-inline'` or `style-src-attr 'unsafe-inline'` — **untested; trial it in a staging proxy**.
+3. **Headers the proxy must add** (gap #14 — by the backend's own founder decision AUTH-11 the API sets none of them; see `PATIENT_PORTAL_PROXY_SECURITY.md` for the full, tested configuration and `PATIENT_PORTAL_DEPLOYMENT_ARCHITECTURE.md` for what is and is not known about the real proxy): on `/portal/*` and `/auth/*`: `Cache-Control: no-store`; everywhere: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` (or CSP `frame-ancestors 'none'`), and a CSP such as `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. The build uses no inline scripts/styles except React `style` attributes (progress bars, chart), so `style-src` may need `'unsafe-inline'` or `style-src-attr 'unsafe-inline'` — **untested; trial it in a staging proxy**.
 4. **Cache policy for static files:** `/app/assets/*` are content-hashed (`immutable`, long max-age); `/app/index.html` `no-cache`.
 5. **`GEPER_API_URL`** is a dev/preview-proxy variable only: it is not embedded in `dist/` (`npm run verify:dist` enforces this, together with no loopback address, dev credential, source map or console logging). The production bundle contains **no API URL at all** — it calls same-origin relative paths.
 6. **Build in CI:** `npm ci && npm run build && npm run verify:dist` (fails on any of the above).
@@ -121,3 +121,7 @@ Not weakened: no backend or auth control was relaxed for any test; the UI still 
 
 ## 5. Remaining limitations
 Backend gaps 1–15 (download, measurements, consent, notifications, contact, test name/priority, headers…); Firefox/WebKit/real devices/screen readers untested; the released-report fixtures are SQL-seeded (see TESTING); React Router v6 "future flag" warnings appear in the dev build console only (they are absent from the production build); `PATIENT_PORTAL_BACKEND_GAPS.md` updated only for the two new pieces of evidence (#14, #15).
+
+
+## 6. Addendum (reverse-proxy preparation)
+The QA suite's "response headers as received by the browser" INFO line (§3.1–3.3) was **defective until this addendum**: after a client-side login `waitForLoadState('networkidle')` returns immediately, so it never saw the response and printed `(none)` whatever the headers were. It now waits for the specific response and asserts when `EXPECT_PROXY_HEADERS=1`. The header finding itself was established independently (per-request header probe, `curl`, and now `scripts/check-proxy-headers.mjs` against the bare backend) and stands. Gap #14 is a proxy requirement by design, not a backend defect: see `PATIENT_PORTAL_PROXY_SECURITY.md`, `PATIENT_PORTAL_DEPLOYMENT_ARCHITECTURE.md`, `PATIENT_PORTAL_STAGING_CHECKLIST.md`, `PATIENT_PORTAL_GO_LIVE_READINESS.md`.

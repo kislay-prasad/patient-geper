@@ -1,0 +1,116 @@
+# GEPER patient portal — nginx REFERENCE configuration (template).
+#
+# STATUS: a template, NOT a deployed or approved configuration. The repository does not say which proxy the hospital will use
+# (see docs/PATIENT_PORTAL_DEPLOYMENT_ARCHITECTURE.md); nginx is the proxy the BACKEND's own docs verified against
+# (docs/DEPLOYMENT_SECURITY_HEADERS.md in the backend repository), so it is the reference recipe here. Verified only against a local
+# stand-in (scripts/proxy-standin), never against a real HTTPS staging host.
+#
+# Placeholders (@NAME@) are filled by whoever deploys it; scripts/proxy-standin/nginx-standin.sh shows one way to render it:
+#   @STAGING_HOST@   the public host name (exact; every other Host is refused)         e.g. portal-staging.example.org
+#   @DIST_DIR@       absolute path of the built frontend (`npm run build` -> dist/)
+#   @API_UPSTREAM@   the GEPER API address reachable ONLY from this proxy              e.g. 127.0.0.1:8000
+#   @TLS_CERT@ @TLS_KEY@   certificate chain and key for @STAGING_HOST@
+#   @HSTS@           staging: "max-age=300"; production (after HTTPS-only is confirmed and the domain owner accepts it): "max-age=31536000; includeSubDomains"
+#   @MONITOR_ALLOW@  address allowed to read /healthz and /readyz                        e.g. 127.0.0.1
+#   @LISTEN_HTTPS@ @LISTEN_HTTP@   listen addresses (443 / 80 in a real deployment)
+#
+# Put this file's `server` blocks inside nginx's `http {}`; also keep `server_tokens off;` there (it is repeated per server below).
+# NEVER add: Access-Control-Allow-Origin (no CORS: the UI and API share one origin), proxy_cookie_* / proxy_set_header Cookie
+# (cookie attributes are the backend's and must pass untouched), or a client-supplied X-Forwarded-* pass-through.
+
+# Access log WITHOUT query string, cookies, Authorization, referer or bodies. Paths can still contain report/test identifiers:
+# apply the hospital's PHI log-retention policy to this file.
+log_format geper_min '$remote_addr [$time_iso8601] "$request_method $uri" $status $body_bytes_sent "$http_user_agent"';
+
+# ── plain HTTP: redirect only (never serves content) ───────────────────────────────────────────────────────────────────────────
+server {
+    listen @LISTEN_HTTP@ default_server;
+    server_name _;
+    server_tokens off;
+    access_log /dev/stdout geper_min;
+    location / { return 444; }                                   # unknown Host over HTTP: drop
+}
+server {
+    listen @LISTEN_HTTP@;
+    server_name @STAGING_HOST@;
+    server_tokens off;
+    access_log /dev/stdout geper_min;
+    location / { return 301 https://$host$request_uri; }
+}
+
+# ── HTTPS: unknown Host is refused at the TLS handshake ───────────────────────────────────────────────────────────────────────
+server {
+    listen @LISTEN_HTTPS@ ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen @LISTEN_HTTPS@ ssl;
+    # HTTP/2 is optional: `http2 on;` (nginx 1.25.1+) or `listen ... ssl http2;` (older). Left off so the file loads on both.
+    server_name @STAGING_HOST@;
+    server_tokens off;
+    access_log /dev/stdout geper_min;
+
+    ssl_certificate     @TLS_CERT@;
+    ssl_certificate_key @TLS_KEY@;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+
+    client_max_body_size 1m;                                      # the portal sends small JSON only; larger bodies get a proxy-generated 413
+    client_header_timeout 15s; client_body_timeout 15s;
+
+    # nginx `add_header` in a location REPLACES the server-level ones, so every location includes the right snippet.
+
+    # ── hashed static assets: cache for a year; they carry no patient data ──────────────────────────────────────────────────────
+    location ^~ /app/assets/ {
+        alias @DIST_DIR@/assets/;
+        try_files $uri =404;
+        include @SNIPPET_DIR@/geper-headers-app.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    # ── the SPA shell (index.html and every client-side route): revalidate, never store ─────────────────────────────────────
+    location = /app { return 301 /app/; }
+    location ^~ /app/ {
+        alias @DIST_DIR@/;
+        try_files $uri /app/index.html;
+        include @SNIPPET_DIR@/geper-headers-app.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ── the GEPER API (every prefix the backend mounts; verified against its OpenAPI) ─────────────────────────────────────────
+    location ~ ^/(auth|clinic|admin|portal|lab|review|exceptions)(/|$) {
+        proxy_pass http://@API_UPSTREAM@;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $http_host;           # WITH the port: the backend's Origin check compares Origin to this Host (ONB-64)
+        proxy_set_header X-Forwarded-For   $remote_addr;         # OVERWRITE, never append / pass through (AUTH-02)
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  "";                   # the backend does not trust it; do not forward a client value
+        proxy_redirect off;
+        proxy_read_timeout 60s;
+        proxy_hide_header Cache-Control;                         # one value only (the backend sets no-store itself on a few routes)
+        proxy_hide_header Pragma;
+        proxy_hide_header X-Powered-By;
+        proxy_hide_header Server;
+        include @SNIPPET_DIR@/geper-headers-api.conf;
+        # Optional, hospital decision (backend checklist P11): rate-limit sign-in at the proxy as well, e.g.
+        #   limit_req_zone $binary_remote_addr zone=geper_login:10m rate=20r/m;   (http{} level)  +  inside this location for login paths.
+    }
+
+    # ── health: readable only from the monitoring address (GET only; HEAD answers 405) ──────────────────────────────────────
+    location ~ ^/(healthz|readyz)$ {
+        allow @MONITOR_ALLOW@;
+        deny all;
+        proxy_pass http://@API_UPSTREAM@;
+        proxy_set_header Host $http_host;
+        include @SNIPPET_DIR@/geper-headers-api.conf;
+    }
+
+    # ── everything else (including /docs, /openapi.json, which must stay off): 404 WITH the headers ───────────────────────
+    location / {
+        include @SNIPPET_DIR@/geper-headers-api.conf;
+        return 404;
+    }
+}

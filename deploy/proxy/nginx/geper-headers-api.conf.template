@@ -1,0 +1,10 @@
+# Security headers for every API response and proxy-generated answer. `always` = also on 4xx/5xx and on nginx's own errors.
+add_header Cache-Control             "no-store"                         always;
+add_header Pragma                    "no-cache"                         always;
+add_header X-Content-Type-Options    "nosniff"                          always;
+add_header Strict-Transport-Security "@HSTS@"                           always;
+add_header X-Frame-Options           "DENY"                             always;
+add_header Referrer-Policy           "no-referrer"                      always;
+add_header Permissions-Policy        "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" always;
+add_header Content-Security-Policy    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+add_header Cross-Origin-Resource-Policy "same-origin"                   always;

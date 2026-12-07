@@ -9,6 +9,10 @@ const files = walk(DIST);
 const html = readFileSync(join(DIST, "index.html"), "utf8");
 if (!/(src|href)="\/app\/assets\//.test(html)) bad.push("index.html does not reference assets under /app/assets/");
 if (/(src|href)="(?!\/app\/|data:)[^"]*"/.test(html.replace(/<meta[^>]*>/g, ""))) bad.push("index.html references a non-/app/ resource");
+// The recommended proxy CSP is script-src 'self'; style-src 'self' (docs/PATIENT_PORTAL_PROXY_SECURITY.md): the HTML must hold no inline script, inline style or event handler.
+if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) bad.push("index.html contains an inline <script> (blocked by the recommended CSP)");
+if (/<style[\s>]/i.test(html)) bad.push("index.html contains an inline <style> (blocked by the recommended CSP)");
+if (/\sstyle="/i.test(html) || /\son[a-z]+="/i.test(html)) bad.push("index.html contains an inline style attribute or event handler (blocked by the recommended CSP)");
 for (const f of files) {
   if (f.endsWith(".map")) bad.push(`source map shipped: ${f}`);
   if (!/\.(js|css|html)$/.test(f)) continue;
