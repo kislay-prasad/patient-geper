@@ -22,7 +22,7 @@ export function TestList() {
 
   return (
     <>
-      <PageHeader title="My tests" intro="Every test your hospital has ordered for you." />
+      <PageHeader art="tests" title="My tests & orders" intro="Every test your hospital has ordered for you." />
       <Gate load={load}>
         {([tests, reportList]) => {
           if (!tests.length) return <Empty title="No tests yet" icon="test"><p>Your tests will appear here once your hospital creates an order.</p></Empty>;

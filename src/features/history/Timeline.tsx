@@ -20,7 +20,7 @@ export function Timeline() {
   const load = useLoad((s) => Promise.all([getTests(s), reportsApi.getAll(s), reportsApi.getVersions(s)]));
   return (
     <>
-      <PageHeader title="Timeline" intro="What has happened with your tests and reports, newest first. Only events with a recorded date are shown." />
+      <PageHeader art="timeline" title="Genetic Timeline" intro="What has happened with your tests and reports, newest first. Only events with a recorded date are shown." />
       <Gate load={load}>
         {([tests, reportList, versions]) => {
           const events = buildTimeline(tests, reportList, versions);

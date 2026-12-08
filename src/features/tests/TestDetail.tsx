@@ -22,7 +22,7 @@ export function TestDetail() {
       <Gate load={load}>
         {([tests, reportList, versions]) => {
           const t = tests.find((x) => x.order_id === orderId);
-          if (!t) return (<><PageHeader title="Test not found" /><Empty title="We couldn't find that test" icon="test"><p>It may not belong to your account.</p></Empty></>);
+          if (!t) return (<><PageHeader art="tests" title="Test not found" /><Empty title="We couldn't find that test" icon="test"><p>It may not belong to your account.</p></Empty></>);
           const status = testStatus(t);
           const now = standing(t);
           const mine = newestFirst(reportList.filter(isStanding).filter((r) => r.order_id === t.order_id));
@@ -36,7 +36,7 @@ export function TestDetail() {
           if (t.cancelled_at) dates.push(["Cancelled", date(t.cancelled_at)]);
           return (
             <>
-              <PageHeader title={testName(t)} intro={`Test reference ${shortRef(t.order_id)}`}>
+              <PageHeader art="tests" title={testName(t)} intro={`Test reference ${shortRef(t.order_id)}`}>
                 <Badge tone={status.tone}>{status.label}</Badge>
               </PageHeader>
               <div className={`summary summary-${status.tone}`}>
@@ -60,7 +60,7 @@ export function TestDetail() {
                   <p className="muted">
                     No report is available for this test.
                     {reportList.some(isWithdrawn) && stageState(t, "review") === "completed" && (
-                      <> You also have a withdrawn report under <Link to="/portal/reports">My reports</Link>; the portal cannot tell which test it was for.</>
+                      <> You also have a withdrawn report under <Link to="/portal/reports">Reports Archive</Link>; the portal cannot tell which test it was for.</>
                     )}
                   </p>
                 ) : (

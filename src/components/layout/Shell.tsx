@@ -3,24 +3,25 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../../features/authentication/session";
 import { ErrorBoundary } from "../common/ErrorBoundary";
 import { Icon, type IconName } from "../common/Icon";
-import { ConfirmDialog, Logo } from "../common/ui";
+import { ConfirmDialog } from "../common/ui";
+import { Bell, NoticesProvider, ProfileMenu } from "./TopActions";
+import { Wordmark } from "./Wordmark";
 
 const NAV: Array<[string, Array<[string, string, IconName]>]> = [
-  ["Your care", [
-    ["/portal/dashboard", "Dashboard", "home"],
-    ["/portal/tests", "My tests", "test"],
-    ["/portal/reports", "My reports", "report"],
-    ["/portal/timeline", "Timeline", "timeline"],
-    ["/portal/trends", "Health trends", "trend"],
+  ["Your Laboratory", [
+    ["/portal/dashboard", "Laboratory", "home"],
+    ["/portal/tests", "My Tests", "test"],
+    ["/portal/reports", "Reports Archive", "report"],
+    ["/portal/timeline", "Genetic Timeline", "timeline"],
+    ["/portal/trends", "Health Insights", "trend"],
   ]],
-  ["Your account", [
+  ["Your Account", [
     ["/portal/profile", "Profile", "profile"],
-    ["/portal/privacy", "Privacy & consent", "shield"],
+    ["/portal/privacy", "Privacy & Consent", "shield"],
     ["/portal/settings", "Settings", "settings"],
+    ["/portal/support", "Support", "help"],
   ]],
 ];
-
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0]).filter((_, i, all) => i === 0 || i === all.length - 1).join("").toUpperCase();
 
 export function Shell() {
   const { patient, signOut } = useSession();
@@ -48,18 +49,14 @@ export function Shell() {
   }, [menu]);
 
   return (
+    <NoticesProvider>
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
-        <Link to="/portal/dashboard" className="brand"><Logo size={52} /><span>GEPER <small>Patient Portal</small></span></Link>
+        <Link to="/portal/dashboard" className="brand"><Wordmark /></Link>
         <div className="topbar-end">
-          {patient && (
-            <Link to="/portal/profile" className="who">
-              <span className="avatar" aria-hidden="true">{initials(patient.name)}</span>
-              <span className="who-name">{patient.name}</span>
-            </Link>
-          )}
-          <button type="button" className="btn btn-small" onClick={() => setConfirming(true)}>Sign out</button>
+          <Bell />
+          {patient && <ProfileMenu name={patient.name} onSignOut={() => setConfirming(true)} />}
           <button ref={toggle} type="button" className="btn btn-small menu-button" aria-expanded={menu} aria-controls="nav" onClick={() => setMenu(!menu)}>
             <Icon name={menu ? "close" : "menu"} size={18} />Menu
           </button>
@@ -67,6 +64,7 @@ export function Shell() {
       </header>
       <nav id="nav" className={menu ? "sidebar open" : "sidebar"} aria-label="Portal">
         <div className="sidebar-inner">
+          <Link to="/portal/dashboard" className="sidebar-brand"><Wordmark /></Link>
           {NAV.map(([group, links]) => (
             <div key={group}>
               <p className="nav-group" id={`nav-${group.replace(/\s+/g, "-")}`}>{group}</p>
@@ -79,6 +77,7 @@ export function Shell() {
               </ul>
             </div>
           ))}
+          <p className="workspace-card">Your<br />Genetic Workspace</p>
         </div>
       </nav>
       <main id="main" ref={main} tabIndex={-1} className="content">
@@ -89,5 +88,6 @@ export function Shell() {
         <p>You will need your email address and password to sign in again.</p>
       </ConfirmDialog>
     </div>
+    </NoticesProvider>
   );
 }

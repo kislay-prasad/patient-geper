@@ -6,6 +6,7 @@ import { ForcedPasswordChange } from "../features/authentication/ForcedPasswordC
 import { Login } from "../features/authentication/Login";
 import { useSession } from "../features/authentication/session";
 import { Dashboard } from "../features/dashboard/Dashboard";
+import { Support, Welcome } from "../features/public/Entry";
 
 const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
 const TestList = page(() => import("../features/tests/TestList"), "TestList");
@@ -17,6 +18,10 @@ const Trends = page(() => import("../features/health-trends/Trends"), "Trends");
 const Profile = page(() => import("../features/profile/Profile"), "Profile");
 const Privacy = page(() => import("../features/privacy/Privacy"), "Privacy");
 const Settings = page(() => import("../features/settings/Settings"), "Settings");
+const HospitalList = page(() => import("../features/directory/HospitalList"), "HospitalList");
+const HospitalDetail = page(() => import("../features/directory/HospitalDetail"), "HospitalDetail");
+const Appointment = page(() => import("../features/directory/Appointment"), "Appointment");
+const HospitalSupport = page(() => import("../features/support/HospitalSupport"), "HospitalSupport");
 
 /** Shows the signed-in application only to a signed-in patient. The server, not this, is what protects the data. */
 function Protected() {
@@ -38,6 +43,12 @@ const screen = (Page: ComponentType) => <Suspense fallback={<Loading />}><Page /
 export function App() {
   return (
     <Routes>
+      <Route path="/" element={<Welcome />} />
+      <Route path="/get-started" element={<Navigate to="/hospitals" replace />} />
+      <Route path="/support" element={<Support />} />
+      <Route path="/hospitals" element={screen(HospitalList)} />
+      <Route path="/hospitals/:listingId" element={screen(HospitalDetail)} />
+      <Route path="/hospitals/:listingId/appointment" element={screen(Appointment)} />
       <Route path="/portal/login" element={<Login />} />
       <Route path="/portal/change-password" element={<ForcedPasswordChange />} />
       <Route path="/portal" element={<Protected />}>
@@ -52,6 +63,7 @@ export function App() {
         <Route path="profile" element={screen(Profile)} />
         <Route path="privacy" element={screen(Privacy)} />
         <Route path="settings" element={screen(Settings)} />
+        <Route path="support" element={screen(HospitalSupport)} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route path="*" element={<Navigate to="/portal/dashboard" replace />} />

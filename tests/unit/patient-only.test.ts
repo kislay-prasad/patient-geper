@@ -19,6 +19,15 @@ describe("patient-only application", () => {
     expect(paths.filter((p) => !p.startsWith("/portal/"))).toEqual([]);
   });
 
+  it("reaches the network only through the API client and the anonymous directory and booking clients", () => {
+    expect(offenders(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/)).toEqual(["src/services/api-client.ts", "src/services/booking.ts", "src/services/directory.ts"]);
+    for (const area of ["directory", "booking"]) {
+      const client = sources.find((s) => s.file === `src/services/${area}.ts`)!.text;
+      expect(client).toContain('credentials: "omit"');
+      expect([...client.matchAll(/[`"](\/[a-z][^`"?$]*)/g)].map((m) => m[1]).filter((p) => !p.startsWith(`/${area}/`))).toEqual([]);
+    }
+  });
+
   it("has no staff route, link or control", () => {
     expect(offenders(/["'`]\/(hospital|staff|admin|activate)\b|["'`]\/app\/login|staff (log|sign)[ -]?in/i)).toEqual([]);
   });

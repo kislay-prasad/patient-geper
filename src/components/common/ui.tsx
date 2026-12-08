@@ -4,11 +4,15 @@ import type { Loaded } from "../../hooks/useLoad";
 import type { Tone } from "../../utils/model";
 import { Icon, type IconName } from "./Icon";
 
-export function PageHeader({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
-  useEffect(() => { document.title = `${title} · GEPER Patient Portal`; }, [title]);
+/** The illustration at the right of a page header: public/headers/<name>.webp, placed by the .art-<name> rule in app.css. */
+export type HeaderArt = "tests" | "reports" | "timeline" | "insights" | "profile" | "privacy" | "settings" | "support";
+
+export function PageHeader({ title, intro, eyebrow = "Personal genetics lab", art, children }: { title: string; intro?: ReactNode; eyebrow?: string; art?: HeaderArt; children?: ReactNode }) {
+  useEffect(() => { document.title = `${title} · MY GE FILE`; }, [title]);
   return (
-    <header className="page-header">
+    <header className={art ? `page-header has-art art-${art}` : "page-header"}>
       <div>
+        <p className="eyebrow">{eyebrow}</p>
         <h1 tabIndex={-1}>{title}</h1>
         {intro && <p className="muted">{intro}</p>}
       </div>
@@ -125,9 +129,4 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onCancel, 
       </div>
     </dialog>
   );
-}
-
-export function Logo({ size = 40 }: { size?: number }) {
-  // The official GEPER mark, unaltered. Decorative here: the product name is always written beside it.
-  return <img className="logo" src={`${import.meta.env.BASE_URL}logo/geper-logo.png`} width={size} height={Math.round(size * 0.64)} alt="" />;
 }

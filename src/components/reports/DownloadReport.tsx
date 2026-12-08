@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError, errorMessage } from "../../services/api-client";
 import { reports } from "../../services/reports";
 import { saveFile } from "../../utils/save-file";
+import { Icon } from "../common/Icon";
 
 function failure(e: unknown): string {
   if (e instanceof ApiError && e.status === 404) return "Your report PDF isn't ready to download yet. It appears here once a clinician at your hospital has approved it. Please contact them if you have been waiting.";
@@ -10,7 +11,7 @@ function failure(e: unknown): string {
 }
 
 /** The approved patient report as a PDF. The file goes straight to the patient's device; the portal keeps no copy. */
-export function DownloadReport({ reportId, label }: { reportId: string; label?: string }) {
+export function DownloadReport({ reportId, label, iconOnly = false }: { reportId: string; label?: string; iconOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,9 +29,9 @@ export function DownloadReport({ reportId, label }: { reportId: string; label?: 
   }
 
   return (
-    <div>
-      <button type="button" className="btn" onClick={download} disabled={busy} aria-label={label}>
-        {busy ? "Preparing your report…" : "Download report (PDF)"}
+    <div className={iconOnly ? "download-icon" : undefined}>
+      <button type="button" className={iconOnly ? "round-button" : "btn"} onClick={download} disabled={busy} aria-label={label}>
+        {iconOnly ? <Icon name="download" /> : busy ? "Preparing your report…" : "Download report (PDF)"}
       </button>
       {error && <p role="alert">{error}</p>}
     </div>

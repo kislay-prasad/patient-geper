@@ -14,7 +14,7 @@ export function ReportList() {
   const load = useLoad((s) => Promise.all([reportsApi.getAll(s), reportsApi.getVersions(s), getTests(s)]));
   return (
     <>
-      <PageHeader title="My reports" intro="Only reports that have been released to you appear here." />
+      <PageHeader art="reports" title="Reports Archive" intro="Only reports that have been released to you appear here." />
       <Gate load={load}>
         {([reportList, versions, tests]) => {
           if (!reportList.length) return <Empty title="No reports yet" icon="report"><p>A report appears here after your laboratory releases it to you.</p></Empty>;

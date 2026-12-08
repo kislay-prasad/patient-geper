@@ -38,6 +38,8 @@ async function check(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${test.info().project.name}-${name}.png`), fullPage: true });
 }
 
+const accountMenu = (page: Page) => page.getByRole("button", { name: /^Account for/ }).click();
+
 async function nav(page: Page, label: string) {
   const menu = page.getByRole("button", { name: "Menu" });
   if (await menu.isVisible()) await menu.click();
@@ -46,12 +48,23 @@ async function nav(page: Page, label: string) {
 
 test("sign-in page, refusal and password help", async ({ page }) => {
   await page.goto("/app/portal/dashboard");
-  await h1(page, "Patient Portal");
+  await h1(page, "Sign in to your account");
   await expect(page).toHaveURL(/\/app\/portal\/login$/);
   await check(page, "login");
+  // MY GE FILE is the only brand on this screen
+  await expect(page).toHaveTitle("Sign in · MY GE FILE");
+  await expect(page.locator("body")).not.toContainText(/GEPER/i);
+  await expect(page.locator("main img, .logo")).toHaveCount(0);
+  for (const name of ["Create Account", "Create account"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await h1(page, "Choose your healthcare provider"); // there is no online registration, and that page says so
+    await expect(page.getByText("Online registration is not available yet.")).toBeVisible();
+    await page.goBack();
+    await h1(page, "Sign in to your account");
+  }
   await signIn(page, "alex@example.test", "a wrong password value");
   await expect(page.getByRole("alert")).toContainText("We couldn't sign you in");
-  await page.getByText("Forgotten your password").click();
+  await page.getByText("Forgot password?").click();
   await expect(page.getByText("Contact your hospital. They create")).toBeVisible();
   await check(page, "login-refused");
 });
@@ -59,13 +72,13 @@ test("sign-in page, refusal and password help", async ({ page }) => {
 test("every page for a patient with records", async ({ page }) => {
   await signIn(page);
   await h1(page, "Hello, Alex");
-  await expect(page.getByRole("list", { name: "Testing overview" })).toContainText("6 Total tests");
+  await expect(page.getByRole("list", { name: "Testing overview" })).toContainText("6 Total Tests");
   await check(page, "dashboard");
   const narrow = page.viewportSize()!.width <= 896;
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible({ visible: narrow });
 
-  await nav(page, "My tests");
-  await h1(page, "My tests");
+  await nav(page, "My Tests");
+  await h1(page, "My tests & orders");
   await page.getByLabel("Status").selectOption("attention");
   await expect(page.getByRole("link", { name: "Metabolic Panel" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Cardiac Gene Panel" })).toHaveCount(0);
@@ -77,8 +90,8 @@ test("every page for a patient with records", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Test progress" }).getByRole("listitem")).toHaveCount(6);
   await check(page, "test-detail");
 
-  await nav(page, "My reports");
-  await h1(page, "My reports");
+  await nav(page, "Reports Archive");
+  await h1(page, "Reports Archive");
   await check(page, "reports");
 
   await page.goto(`/app/portal/reports/${seed.alex.amendment_report_id}`);
@@ -93,7 +106,7 @@ test("every page for a patient with records", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("Withdrawn");
   await check(page, "report-withdrawn");
 
-  for (const [label, title] of [["Timeline", "Timeline"], ["Health trends", "Health trends"], ["Profile", "Profile"], ["Privacy & consent", "Privacy & consent"], ["Settings", "Settings"]]) {
+  for (const [label, title] of [["Genetic Timeline", "Genetic Timeline"], ["Health Insights", "Health Insights"], ["Profile", "Profile"], ["Privacy & consent", "Privacy & consent"], ["Settings", "Settings"]]) {
     await nav(page, label);
     await h1(page, title);
     await check(page, title.toLowerCase().replace(/[^a-z]+/g, "-"));
@@ -107,7 +120,7 @@ test("empty states for a patient with nothing yet", async ({ page }) => {
   await signIn(page, "blair@example.test");
   await expect(page.getByRole("heading", { name: "No tests yet" })).toBeVisible();
   await check(page, "empty-dashboard");
-  await nav(page, "My reports");
+  await nav(page, "Reports Archive");
   await expect(page.getByRole("heading", { name: "No reports yet" })).toBeVisible();
 });
 
@@ -115,8 +128,8 @@ test("an address at two hospitals asks which one", async ({ page }) => {
   await signIn(page, "sam@example.test");
   await expect(page.getByRole("radio")).toHaveCount(2);
   await check(page, "login-choose-hospital");
-  await page.getByLabel("Synthetic South Hospital").check();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Hawkins Hospital").check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await h1(page, "Hello, Sam");
   await expect(page.getByRole("link", { name: /Southern Panel/ }).first()).toBeVisible();
 });
@@ -127,6 +140,7 @@ test("another patient's report is not available and the session stays", async ({
   await page.goto(`/app/portal/reports/${seed.alex.amendment_report_id}`);
   await h1(page, "Report not available");
   // still signed in (the menu is collapsed on small screens)
+  await accountMenu(page);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(page.getByText("Hereditary")).toHaveCount(0);
 });
@@ -135,8 +149,8 @@ test("service failure shows an error that can be retried", async ({ page }) => {
   await signIn(page);
   await h1(page, "Hello, Alex");
   await page.route("**/portal/me/reports", (r) => r.fulfill({ status: 500, body: "Traceback: internal" }));
-  await nav(page, "My reports");
-  await h1(page, "My reports"); // the dashboard being left has alerts of its own
+  await nav(page, "Reports Archive");
+  await h1(page, "Reports Archive"); // the dashboard being left has alerts of its own
   await expect(page.getByRole("alert")).toContainText("having a problem");
   await expect(page.getByText("Traceback")).toHaveCount(0);
   await check(page, "error");
@@ -157,21 +171,26 @@ test("session expiry, sign-out confirmation and Back after sign-out", async ({ p
   await signIn(page);
   await h1(page, "Hello, Alex");
   await context.clearCookies();
-  await nav(page, "Timeline");
+  await nav(page, "Genetic Timeline");
   await expect(page.getByText("Your session has expired")).toBeVisible();
 
   await signIn(page);
   await h1(page, /Hello|Timeline/);
+  await accountMenu(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   const dialog = page.getByRole("dialog", { name: "Sign out?" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await accountMenu(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await dialog.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("You have signed out.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByText("You have signed out.")).toHaveCount(0); // said once, about that event only
   await page.goBack();
-  await h1(page, "Patient Portal");
+  await h1(page, "Sign in to your account");
   await expect(page.getByText("Alex Synthetic")).toHaveCount(0);
 });
 
@@ -202,9 +221,9 @@ test("small phone width: nothing scrolls sideways, and the menu opens, closes an
   await page.keyboard.press("Escape");
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(menu).toBeFocused();
-  for (const label of ["My tests", "My reports", "Timeline", "Privacy & consent", "Settings"]) {
+  for (const [label, title] of [["My Tests", "My tests & orders"], ["Reports Archive", "Reports Archive"], ["Genetic Timeline", "Genetic Timeline"], ["Privacy & Consent", "Privacy & consent"], ["Settings", "Settings"], ["Support", "Support"]]) {
     await nav(page, label);
-    await h1(page, label);
+    await h1(page, title);
     await expect(menu).toHaveAttribute("aria-expanded", "false");
     await check(page, `${label.toLowerCase().replace(/[^a-z]+/g, "-")}-320`);
   }
@@ -226,9 +245,9 @@ test("every warning on the dashboard leads to its own record", async ({ page }) 
 test("clicking every test and report link opens a page", async ({ page }) => {
   await signIn(page);
   await h1(page, "Hello, Alex");
-  for (const [list, section] of [["My tests", "tests"], ["My reports", "reports"]]) {
+  for (const [list, title, section] of [["My Tests", "My tests & orders", "tests"], ["Reports Archive", "Reports Archive", "reports"]]) {
     await nav(page, list);
-    await h1(page, list);
+    await h1(page, title);
     const links = page.getByRole("main").locator(`a[href^="/app/portal/${section}/"]`);
     await expect(links.first()).toBeVisible();
     const count = await links.count();
@@ -239,7 +258,7 @@ test("clicking every test and report link opens a page", async ({ page }) => {
       await expect(page).toHaveURL(new RegExp(`${href}$`));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await nav(page, list);
-      await h1(page, list);
+      await h1(page, title);
     }
   }
 });
@@ -248,50 +267,87 @@ test("a page whose code cannot be fetched says so instead of going blank", async
   await signIn(page);
   await h1(page, "Hello, Alex");
   await page.route("**/assets/TestDetail-*.js", (r) => r.abort());
-  await nav(page, "My tests");
+  await nav(page, "My Tests");
   await page.getByRole("link", { name: "Hearing Loss Panel" }).click();
   await expect(page.getByRole("alert")).toContainText("This page couldn't be opened");
   await check(page, "page-failed");
-  await nav(page, "My reports"); // the rest of the portal still works
-  await h1(page, "My reports");
+  await nav(page, "Reports Archive"); // the rest of the portal still works
+  await h1(page, "Reports Archive");
   await page.unroute("**/assets/TestDetail-*.js");
-  await nav(page, "My tests");
+  await nav(page, "My Tests");
   await page.getByRole("link", { name: "Hearing Loss Panel" }).click();
   await page.getByRole("button", { name: "Reload the page" }).click();
   await h1(page, "Hearing Loss Panel");
   problems = []; // the failure was the point of this test, and the browser reports it
 });
 
-test("sign-in shows the pencil title in the box above the form, loops it, pauses it, and respects reduced motion", async ({ page }) => {
+test("sign-in shows the wordmark beside the card, writes it once, and respects reduced motion", async ({ page }) => {
   const unwritten = () => page.locator(".gfp-ink path").evaluateAll((all) => all.filter((p) => getComputedStyle(p).visibility !== "visible" || Math.abs(parseFloat(getComputedStyle(p).strokeDashoffset)) > 0.01).length);
   await page.goto("/app/portal/login");
   const title = page.getByRole("img", { name: "MY GE FILE" });
   await expect(title).toBeVisible();
   await expect(page.getByText("Your genetic tests and reports, in one place.")).toBeVisible();
-  await expect(page.getByText(/Follow each stage|once they are approved|consent your hospital has recorded/)).toHaveCount(0);
   await expect.poll(unwritten, { timeout: 6000 }).toBe(0);
+  await page.waitForTimeout(4500);
+  expect(await unwritten()).toBe(0); // it settles; it does not start again
+
   const box = (await title.boundingBox())!;
+  const card = (await page.locator(".auth-card").boundingBox())!;
+  const width = page.viewportSize()!.width;
   expect(box.width / box.height).toBeCloseTo(656 / 160, 1); // never stretched
   expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await expect(page.locator(".auth-card").getByRole("img", { name: "MY GE FILE" })).toBeVisible();
-  expect(box.y + box.height).toBeLessThanOrEqual((await page.getByLabel("Email address").boundingBox())!.y);
-  await expect(page.getByText("Sign in to follow your genetic tests")).toHaveCount(0);
-  await expect(page.locator(".auth-card .logo")).toHaveCount(0);
-  await expect.poll(unwritten, { timeout: 8000, intervals: [100] }).toBeGreaterThan(0); // it writes again
-  await page.getByRole("button", { name: "Pause animation" }).click();
-  expect(await unwritten()).toBe(0);
-  await page.waitForTimeout(1000);
-  expect(await unwritten()).toBe(0);
-  await check(page, "login-pencil");
-  await page.getByRole("button", { name: "Play animation" }).click();
-  await expect.poll(unwritten, { intervals: [100] }).toBeGreaterThan(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  if (width >= 960) expect(box.x + box.width).toBeLessThan(card.x); // beside the card
+  else expect(box.y + box.height).toBeLessThan(card.y); // above it
+  await expect(page.locator(".logo")).toHaveCount(0);
+  await check(page, "login-wordmark");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   await expect(title).toBeVisible();
   expect(await unwritten()).toBe(0);
-  await expect(page.getByRole("button", { name: /animation/ })).toHaveCount(0);
+});
+
+test("the sign-in background is decoration: genetic letters that never touch the content, still when motion is reduced", async ({ page }) => {
+  await page.goto("/app/portal/login");
+  const backdrop = page.locator(".gencode");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator(".auth-card .notice")).toHaveCount(0); // a fresh visit reports nothing
+  await expect(backdrop).toHaveAttribute("aria-hidden", "true");
+  expect(await backdrop.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).zIndex])).toEqual(["none", "-1"]);
+  expect(await backdrop.locator("span").evaluateAll((all) => all.every((s) => /^[ATGC\n]+$/.test(s.getAttribute("data-run") ?? "")))).toBe(true);
+  await expect(backdrop).toHaveText(""); // decoration only: nothing in it is text on the page
+  await expect(page.locator(".helix, .ribbon")).toHaveCount(0);
+
+  const overlaps = () => page.evaluate(() => {
+    const content = [...document.querySelectorAll(".login-brand > *, .auth-card")].map((e) => e.getBoundingClientRect());
+    const shown = [...document.querySelectorAll(".gencode span")].filter((e) => getComputedStyle(e).visibility === "visible").map((e) => e.getBoundingClientRect());
+    return { shown: shown.length, touching: shown.filter((r) => content.some((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top)).length };
+  });
+  await expect.poll(async () => (await overlaps()).touching).toBe(0); // runs are re-checked as the card settles
+  const fresh = await overlaps();
+  expect(fresh.shown).toBeGreaterThanOrEqual(page.viewportSize()!.width < 600 ? 3 : 20); // a phone has little room
+  await page.getByRole("button", { name: "Sign in" }).click(); // an empty submit makes the card taller
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect.poll(async () => (await overlaps()).touching).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+  expect(await backdrop.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => backdrop.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("no unsupported sign-in provider is offered, and the password can be shown and hidden", async ({ page }) => {
+  await page.goto("/app/portal/login");
+  await expect(page.getByText(/Google|Microsoft/)).toHaveCount(0);
+  await expect(page.getByText("Remember me")).toHaveCount(0);
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("typed words");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
 });
 
 test("health trends is a calm empty state that leads to the timeline and requests no measurements", async ({ page }) => {
@@ -299,19 +355,153 @@ test("health trends is a calm empty state that leads to the timeline and request
   await h1(page, /Hello/);
   const requests: string[] = [];
   page.on("request", (r) => { if (r.url().includes("/portal/me/")) requests.push(r.url()); });
-  await nav(page, "Health trends");
-  await h1(page, "Health Trends");
+  await nav(page, "Health Insights");
+  await h1(page, "Health Insights");
   await expect(page.getByRole("heading", { name: "No measurements are available" })).toBeVisible();
   await check(page, "trends-empty");
   expect(requests).toEqual([]);
   await page.getByRole("link", { name: "View your timeline" }).click();
-  await h1(page, "Timeline");
+  await h1(page, "Genetic Timeline");
+});
+
+test("the welcome page leads to sign-in, get-started to the hospitals, and to support, and invents nothing", async ({ page }) => {
+  const patientCalls: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/portal/me/")) patientCalls.push(r.url()); });
+  await page.goto("/app/");
+  await expect(page.getByRole("heading", { level: 1, name: "MY GE FILE" })).toBeVisible();
+  await expect(page.getByText("Your genetic tests and reports, in one place.")).toBeVisible();
+  await expect.poll(() => page.locator(".gfp-ink path").evaluateAll((all) => all.filter((p) => getComputedStyle(p).visibility !== "visible" || Math.abs(parseFloat(getComputedStyle(p).strokeDashoffset)) > 0.01).length), { timeout: 6000 }).toBe(0);
+  await check(page, "welcome");
+
+  await page.getByRole("link", { name: "Get Started" }).click();
+  await h1(page, "Choose your healthcare provider");
+  await expect(page.getByText("Online registration is not available yet.")).toBeVisible();
+  await expect(page.locator('input:not([type="search"])')).toHaveCount(0); // nothing is collected that could not be used
+  await check(page, "get-started");
+
+  await page.getByRole("link", { name: "Need help?" }).click();
+  await h1(page, "Support");
+  await expect(page.locator('a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0); // no hospital is known yet
+  await check(page, "support");
+
+  await page.getByRole("link", { name: "Sign In" }).click();
+  await h1(page, "Sign in to your account");
+  expect(patientCalls).toEqual([]);
+
+  await signIn(page);
+  await h1(page, /Hello/);
+  await page.goto("/app/");
+  await h1(page, /Hello/); // a signed-in patient goes to the dashboard
+});
+
+test("support shows the signed-in patient's own hospital contacts and books nothing", async ({ page }) => {
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  await nav(page, "Support");
+  await h1(page, "Support");
+  await expect(page.getByText("Not sure which test is right for you?")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Call your hospital" })).toHaveAttribute("href", "tel:+00000000100");
+  await expect(page.getByRole("link", { name: "Email your hospital" })).toHaveAttribute("href", "mailto:records@north.example.test");
+  await expect(page.getByRole("button", { name: "Book a doctor appointment" })).toBeDisabled();
+  await check(page, "portal-support");
+});
+
+test("the hospital directory is open to anyone, searches, and reads no patient data", async ({ page }) => {
+  const patientCalls: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/portal/me/")) patientCalls.push(r.url()); });
+  await page.goto("/app/get-started"); // the old address still arrives
+  await h1(page, "Choose your healthcare provider");
+  await expect(page.getByRole("link", { name: "Hawkins Hospital" })).toBeVisible();
+  await expect(page.getByText("Synthetic test hospital")).toHaveCount(2);
+  await check(page, "hospitals");
+
+  await page.getByLabel("City", { exact: true }).selectOption("Southport");
+  await expect(page.getByRole("link", { name: "GEPER Lab" })).toHaveCount(0);
+  await page.getByLabel("City", { exact: true }).selectOption("");
+  await page.getByLabel("Hospital name or city").fill("nowhere at all");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No hospitals match your search")).toBeVisible();
+  await check(page, "hospitals-no-match");
+  await page.getByRole("button", { name: "Clear search" }).click();
+
+  await page.getByRole("link", { name: "GEPER Lab" }).click();
+  await h1(page, "GEPER Lab");
+  await expect(page.getByRole("link", { name: "Call", exact: true })).toHaveAttribute("href", "tel:+00000000100");
+  await expect(page.getByText("Details last confirmed on")).toBeVisible();
+  await check(page, "hospital-detail");
+  expect(patientCalls).toEqual([]);
+
+  await page.goto("/app/hospitals/00000000-0000-4000-8000-000000000000");
+  await h1(page, "This hospital is not listed");
+  await signIn(page);
+  await h1(page, /Hello/);
+  await page.goto("/app/hospitals");
+  await expect(page.getByRole("link", { name: "Back to your portal" })).toBeVisible();
+});
+
+test("instant appointment matches the wanted time with the hospital's hours and gives a reference code", async ({ page }) => {
+  const patientCalls: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/portal/me/")) patientCalls.push(r.url()); });
+  await page.goto("/app/hospitals");
+  await page.getByRole("link", { name: "GEPER Lab" }).click();
+  await expect(page.getByRole("link", { name: /Website/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Book instant appointment" }).click();
+  await h1(page, "Genetic consultation appointment");
+  await expect(page.getByText("Hospital time: India Standard Time")).toBeVisible();
+
+  // 08:00 is before opening on every day, so the closest free times are offered
+  await page.getByLabel("Preferred date").fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+  await page.getByLabel("Preferred time").fill("08:00");
+  await page.getByRole("button", { name: "Check availability" }).click();
+  await expect(page.getByText("That time is not available.")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByLabel("Your name").fill("Synthetic Visitor");
+  await page.getByLabel("Phone number").fill(`+00${Date.now()}`); // a new number each run: one number may hold only a few times
+  await page.getByRole("checkbox").check();
+  await check(page, "appointment-form");
+  await page.getByRole("button", { name: "Book appointment" }).click();
+  await expect(page.getByRole("heading", { name: "Your appointment is booked" })).toBeVisible();
+  await expect(page.locator(".booking-reference")).toHaveText(/^MGF-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await expect(page.getByText("We are sending your request to the hospital.")).toBeVisible();
+  await check(page, "appointment-booked");
+  expect(patientCalls).toEqual([]);
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
+
+test("SOMA hands over a report, lists tests and books with a doctor, without the model", async ({ page }) => {
+  await signIn(page);
+  await h1(page, "Hello, Alex");
+  const card = page.getByRole("region", { name: "SOMA" });
+  await card.getByRole("button", { name: "Start a conversation" }).click();
+  const ask = async (text: string) => { await card.getByLabel("Your question").fill(text); await card.getByRole("button", { name: "Ask SOMA" }).click(); };
+
+  await ask("Where is my report?");
+  const download = page.waitForEvent("download");
+  await card.getByRole("button", { name: "Download report (PDF)" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+  await check(page, "soma-report");
+
+  await ask("I am confused which test to take");
+  await expect(card.getByText("Carrier Screening")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Book a free consultation" })).toBeVisible();
+  await check(page, "soma-tests");
+
+  await ask("When is Dr Rohan available?");
+  await expect(card.getByText("Tuesday 14:00 to 17:00")).toBeVisible();
+  await card.locator("input[name=soma-slot]").first().check();
+  await card.getByLabel("Phone number").fill(`+00${Date.now()}`);
+  await card.getByLabel(/Share these details/).check();
+  await check(page, "soma-booking");
+  await card.getByRole("button", { name: "Confirm booking" }).click();
+  await expect(card.locator(".booking-reference")).toHaveText(/^MGF-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await check(page, "soma-booked");
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
 });
 
 test("no staff area exists", async ({ page }) => {
   for (const path of ["/app/hospital", "/app/login", "/app/admin"]) {
     await page.goto(path);
-    await h1(page, "Patient Portal");
+    await h1(page, "Sign in to your account");
     await expect(page.getByText(/staff|hospital sign|administrator/i)).toHaveCount(0);
   }
 });

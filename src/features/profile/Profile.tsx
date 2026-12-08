@@ -8,7 +8,7 @@ export function Profile() {
   const load = useLoad((s) => Promise.all([patientApi.getProfile(s), patientApi.getAccount(s)]));
   return (
     <>
-      <PageHeader title="Profile" intro="The details your hospital holds for you." />
+      <PageHeader art="profile" eyebrow="Your account" title="Profile" intro="The details your hospital holds for you." />
       <Gate load={load}>
         {([me, account]) => (
           <div className="split">

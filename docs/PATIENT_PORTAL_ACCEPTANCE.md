@@ -23,6 +23,10 @@ Words used below: **Tested** = implemented and covered by a test that was run; *
 | Findings or summary on screen | Blocked | no patient-safe content exists |
 | Timeline | Tested | recorded events only |
 | Health trends | Blocked | no measurements exist; an explained empty state says so ([investigation](PATIENT_PORTAL_HEALTH_TRENDS.md)). With this change: unit 68, browser 48, integration 28 passed and 1 skipped |
+| Public hospital directory | Partial | built locally; no real hospital listed, not deployable yet ([design](MY_GE_FILE_PHASE_3_HOSPITAL_DIRECTORY.md)) |
+| Instant appointment for genetic consultation | Partial | local only; invented hours; hospital notices written to local files only; phone not verified ([design](MY_GE_FILE_INSTANT_APPOINTMENT.md)). With this change: unit 87, browser 66, integration 28 passed and 1 skipped, booking service 27 |
+| Digital Laboratory interface | Partial | all patient pages restyled; estimates and notification state need backend work ([record](MY_GE_FILE_DIGITAL_LABORATORY.md)) |
+| SOMA assistant | Partial | local development trial only; no clinical validation ([record](MY_GE_FILE_SOMA.md)) |
 | Profile | Partial | read-only |
 | Privacy and consents | Partial | read-only; no withdrawal |
 | Settings | Partial | password change only; no preferences or session list |
@@ -51,10 +55,30 @@ on a busy machine. The test was corrected; the application was not changed.
 - Redesigned layout, navigation, dashboard, progress tracker, lists, timeline and sign-in. No API call, authentication,
   ownership rule or PDF code changed
 - A page that fails to load now says so and offers a reload instead of leaving the screen blank
-- The sign-in box writes "MY GE FILE" in pencil above the form (ported from GEPER Ad Studio), in a loop; clicking the
-  words pauses it, and with reduced motion it is shown complete and still. The box has no logo or visible title; the
-  "Patient Portal" heading remains for screen readers. Rerun after this change: typecheck and build pass, unit 68,
-  browser 45, integration 28 passed and 1 skipped
+- Sign-in: "MY GE FILE" (written once in pencil) and the tagline beside the card. Google and Microsoft buttons are shown
+  disabled: no provider or backend integration exists. Password can be shown. No "Remember me". "Forgot password?" opens
+  the instruction to contact the hospital; there is no reset by email. No linter is configured. Rerun after this change:
+  typecheck and build pass, unit 68, browser 51, integration 28 passed and 1 skipped
+- Sign-in background: still, decorative SVG ribbons and a faint helix (fewer on tablet and phone). After it: typecheck
+  and build pass, unit 68, browser 54, integration 28 passed and 1 skipped
+- The helix now leans in from the top right and passes under the sign-in card
+- Entry pages ([plan](MY_GE_FILE_PATIENT_JOURNEY_PLAN.md), phase 1): welcome, Get Started and Support, open without
+  signing in. No registration, hospital list, prices or booking exists, and the pages say or show none. After it:
+  typecheck and build pass, unit 68, browser 57, integration 28 passed and 1 skipped
+- Phase 2: a signed-in Support page with the hospital's recorded phone and email; booking is shown disabled; "My tests"
+  is now "My tests & orders". After it: typecheck and build pass, unit 71, browser 60, integration 28 passed and 1 skipped
+- Phase 3: public hospital directory. After it: typecheck and build pass, unit 81, browser 63, integration 28 passed and
+  1 skipped, `npm audit` 0. In one earlier browser run, made while the backend suite was running on the same machine, two
+  phone tests timed out; the full run repeated afterwards passed
+- Sign-in page: one link, "New here? Get started", under the card, and "Powered by GEPER" at the foot. Get Started opens
+  the hospital list, which says registration is not available yet; the separate Get started page and the "Find a hospital"
+  links on Welcome and sign-in are gone. After it:
+  typecheck and build pass, unit 81, browser 63. On a 390 by 844 phone the page now scrolls a little to reach the foot
+- Sign-in redesign (replaces the icy-blue background, the provider buttons and the "Powered by GEPER" line above): ivory
+  background with fading A, T, G, C runs, MY GE FILE as the only brand, Sign In and Create Account tabs. There is no
+  online registration: Create Account opens the hospital list, which says so. No Google or Microsoft button is shown,
+  since neither is supported. Built from the written request; the mockup image was not available. After it: typecheck and
+  build pass, unit 81, browser 63, integration 28 passed and 1 skipped. Welcome and Support keep the earlier look
 - Open: a test whose report was withdrawn still reads "In progress", because the backend does not say which test a
   withdrawn report belongs to. The timeline has no paging. There is no hospital logo or name on the sign-in page: the
   hospital is not known before sign-in
@@ -70,6 +94,20 @@ on a busy machine. The test was corrected; the application was not changed.
 - Two database migrations with rollback scripts: `0026_patient_facing_reports` (two tables) and
   `0027_patient_report_provenance` (one table, one column). Covered by the suite's migration and rollback tests on
   disposable databases. Neither has been run on a hospital database
+
+### Phase 3, hospital directory (migration `0028_hospital_directory`, with rollback)
+
+- Full clinical suite: **6974 passed, 2 failed, 15 errors, 2 skipped**. 8 of those 17 were failures to resolve the test
+  database's host name; the four affected files, rerun alone, passed (251). The other 9 are
+  `test_onb64_reverse_proxy_real.py`, which needs nginx and **was not run**: the test image does not have it
+- `ruff check` and both `mypy` configurations (as Linux) pass
+- The migration has not been applied to the development database or any hospital database
+- Existing tests changed, all for the new table, role, functions and operator routes: `precutover.py` and
+  `test_privilege_boundary.py` (roll back 0028 first), `test_callset_migration.py`, `test_onb_db_migration.py`,
+  `test_onb_db_platform_functions.py`, `test_onb_db_privileges.py`, `test_onb_platform_privileges.py`,
+  `test_onb_platform_separation.py`, `test_onb_platform_structural.py`, `test_stab_data11_application_cutover.py`,
+  `test_verify_data11_migrations_and_rollback.py`, `test_verify_data11_privileges_and_bypass.py`,
+  `test_verify_data11_tenant_matrix.py`, `test_w147_migration_0003_retraction.py`, `verify_data11_support.py`
 
 ### Existing tests that were changed
 

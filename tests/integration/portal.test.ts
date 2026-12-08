@@ -37,7 +37,7 @@ describe("sign-in", () => {
     expect(result.kind).toBe("choose");
     expect(jar.cookie).toBe("");
     if (result.kind !== "choose") return;
-    expect(result.organisations.map((o) => o.name).sort()).toEqual(["Synthetic North Hospital", "Synthetic South Hospital"]);
+    expect(result.organisations.map((o) => o.name).sort()).toEqual(["GEPER Lab", "Hawkins Hospital"]);
     await signIn("sam@example.test", seed.password, seed.organisations.south.org_id);
     expect((await patient.getProfile()).name).toBe("Sam Atsouth");
   });
@@ -62,7 +62,7 @@ describe("the signed-in patient's records", () => {
 
   it("profile, account and consents match the contract", async () => {
     expect(Object.keys(await patient.getProfile()).sort()).toEqual(["dob", "name", "patient_id", "sex"]);
-    expect(await patient.getAccount()).toMatchObject({ email: "alex@example.test", organisation_name: "Synthetic North Hospital", organisation_phone: "+00 000 000 100" });
+    expect(await patient.getAccount()).toMatchObject({ email: "alex@example.test", organisation_name: "GEPER Lab", organisation_phone: "+00 000 000 100" });
     const consents = await privacy.getConsents();
     expect(consents.some((c) => c.scope === "research" && c.status === "withdrawn")).toBe(true);
     for (const c of consents) expect(Object.keys(c).sort()).toEqual(["recorded_at", "scope", "status", "withdrawn_at"]);

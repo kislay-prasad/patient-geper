@@ -13,7 +13,7 @@ export function Settings() {
   const load = useLoad((s) => patientApi.getAccount(s));
   return (
     <>
-      <PageHeader title="Settings" intro="Your account and security." />
+      <PageHeader art="settings" eyebrow="Your account" title="Settings" intro="Your account and security." />
       <div className="split">
       <div className="stack">
       <Gate load={load}>

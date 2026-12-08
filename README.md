@@ -14,6 +14,7 @@ It has **not** been deployed to staging or production and is not claimed to be p
 - Released reports: PDF download of the approved patient report (plain language), amendment history and withdrawal notices
 - Timeline of recorded events
 - Read-only profile and consent records
+- Without sign-in: a hospital directory and an instant genetic-consultation appointment (local only, [limits](docs/MY_GE_FILE_INSTANT_APPOINTMENT.md#limits))
 
 ## What it does not do
 
@@ -39,7 +40,7 @@ and has none of the account, test-detail or consent routes.
 Needs Docker, Git Bash on Windows, and a checkout of the backend beside this repository (or `GEPER_BACKEND_DIR`).
 
 ```bash
-scripts/dev-backend/stack.sh up      # in-memory database + API on http://127.0.0.1:8765, synthetic data
+scripts/dev-backend/stack.sh up      # in-memory database, API on :8765, hospital directory on :8865, booking on :8965, synthetic data
 GEPER_API_URL=http://127.0.0.1:8765 npm run dev
 scripts/dev-backend/stack.sh down
 ```
@@ -50,6 +51,8 @@ repository folder use:
 ```powershell
 & "C:\Program Files\Git\bin\bash.exe" scripts/dev-backend/stack.sh up
 ```
+
+The directory address is `GEPER_DIRECTORY_URL` (default `http://localhost:8865`; the stack uses the API port + 100).
 
 Synthetic accounts and their development-only passwords are defined in `scripts/dev-backend/seed.py`. The seed switches
 off some production release gates in its own process so it can create released reports; never use it on a real database
@@ -83,4 +86,6 @@ Static files at `/app/` on the same HTTPS origin as the API: [docs/PATIENT_PORTA
 [Audit](docs/PATIENT_PORTAL_REBUILD_AUDIT.md) · [Architecture](docs/PATIENT_PORTAL_ARCHITECTURE.md) ·
 [API contract](docs/PATIENT_PORTAL_API_CONTRACT.md) · [Backend gaps](docs/PATIENT_PORTAL_BACKEND_GAPS.md) ·
 [Security](docs/PATIENT_PORTAL_SECURITY.md) · [Testing](docs/PATIENT_PORTAL_TESTING.md) ·
-[Deployment](docs/PATIENT_PORTAL_DEPLOYMENT.md) · [Acceptance](docs/PATIENT_PORTAL_ACCEPTANCE.md)
+[Deployment](docs/PATIENT_PORTAL_DEPLOYMENT.md) · [Acceptance](docs/PATIENT_PORTAL_ACCEPTANCE.md) ·
+[Instant appointment](docs/MY_GE_FILE_INSTANT_APPOINTMENT.md) ·
+[Digital Laboratory interface](docs/MY_GE_FILE_DIGITAL_LABORATORY.md) · [SOMA](docs/MY_GE_FILE_SOMA.md)

@@ -1,6 +1,6 @@
 # Testing
 
-Counts are from runs on 2026-12-07 on Windows 11, Node 24, Chrome (installed browser), PostgreSQL 16 in Docker.
+Counts are from runs on 2026-12-08 on Windows 11, Node 24, Chrome (installed browser), PostgreSQL 16 in Docker.
 All data is synthetic.
 
 ## Frontend
@@ -8,11 +8,13 @@ All data is synthetic.
 | Level | Command | Result |
 |---|---|---|
 | Types | `npm run typecheck` | passes |
-| Build | `npm run build` | passes (main bundle about 212 kB, 70 kB compressed) |
-| Unit and component | `npm test` | 62 passed |
+| Build | `npm run build` | passes (main bundle about 230 kB, 76 kB compressed) |
+| Unit and component | `npm test` | 114 passed |
 | Integration and security, real API | `npm run test:integration` | 28 passed, 1 skipped (rate limit, below) |
-| Login rate limit | see below | 1 passed |
-| Browser: desktop 1440×900, tablet 820×1180, Pixel 7 emulation | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` | 30 passed (10 scenarios × 3) |
+| Login rate limit | see below | 1 passed on 2026-12-07; not rerun since |
+| Browser: desktop 1440×900, tablet 820×1180, Pixel 7 emulation | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` | 69 passed (23 scenarios × 3) |
+| Booking service | `PYTHONPATH=booking-service pytest booking-service/tests` | 30 passed (run in the dev image) |
+| SOMA service | `PYTHONPATH=soma-service pytest soma-service/tests` | 6 passed (model replaced by a recorder) |
 
 ```bash
 scripts/dev-backend/stack.sh up

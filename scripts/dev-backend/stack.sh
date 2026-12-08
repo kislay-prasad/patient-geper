@@ -4,6 +4,8 @@
 #
 #   ./stack.sh up       build, start an EMPTY database, seed synthetic data, start the API
 #   ./stack.sh api [n]  restart only the API (clears the in-memory login throttle); n = login attempts per minute
+#   ./stack.sh booking  (re)start only the appointment service, port API+200; the database and API are left as they are
+#   ./stack.sh soma     (re)start only SOMA, port API+300; needs Ollama with soma-1 on this computer
 #   ./stack.sh down     remove the containers and network this script created
 #
 # GEPER_DEV_NAME, GEPER_DEV_API_PORT and GEPER_DEV_STATE start a SECOND stack beside the first, leaving the first as it is.
@@ -21,6 +23,12 @@ API="$NAME-api"
 IMAGE="$NAME"
 STATE="$REPO/${GEPER_DEV_STATE:-.dev-stack}"
 PORT="${GEPER_DEV_API_PORT:-8765}"
+DIRECTORY="$NAME-directory"
+DIRECTORY_PORT="${GEPER_DEV_DIRECTORY_PORT:-$((PORT + 100))}"
+BOOKING="$NAME-booking"
+BOOKING_PORT="${GEPER_DEV_BOOKING_PORT:-$((PORT + 200))}"
+SOMA="$NAME-soma"
+SOMA_PORT="${GEPER_DEV_SOMA_PORT:-$((PORT + 300))}"
 # Throw-away values for a database that lives in memory and is reachable only on the private network above.
 PG_PASSWORD=disposable_dev_only
 ROLE_PASSWORD=disposable_dev_only_role
@@ -44,8 +52,53 @@ start_api() {
   docker logs --tail 40 "$API"; return 1
 }
 
+start_directory() {
+  docker rm -f "$DIRECTORY" >/dev/null 2>&1 || true
+  docker run -d --name "$DIRECTORY" --network "$NET" -p "127.0.0.1:$DIRECTORY_PORT:8000" \
+    -v "$(hostpath "$BACKEND"):/src:ro" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 \
+    -e CLINICAL_DIRECTORY_DSN="postgresql://clinical_directory:$ROLE_PASSWORD@db:5432/clinical" \
+    -e CLINICAL_DEPLOYMENT_ENVIRONMENT=development -e CLINICAL_PATIENT_REPORT_ALLOW_SYNTHETIC_DATA=1 \
+    "$IMAGE" python -m uvicorn clinical.directory_app:app --host 0.0.0.0 --port 8000 >/dev/null
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null "http://127.0.0.1:$DIRECTORY_PORT/readyz" 2>/dev/null && { echo "Directory ready on http://127.0.0.1:$DIRECTORY_PORT"; return; }
+    sleep 1
+  done
+  docker logs --tail 40 "$DIRECTORY"; return 1
+}
+
+# The appointment service (booking-service/). Bookings are kept in the stack's state folder, so they survive a restart.
+# Hospital notices are written there as files (booking/mail/); nothing is sent anywhere.
+start_booking() {
+  docker rm -f "$BOOKING" >/dev/null 2>&1 || true
+  mkdir -p "$STATE/booking"
+  docker run -d --name "$BOOKING" --network "$NET" -p "127.0.0.1:$BOOKING_PORT:8000" -v "$(hostpath "$STATE/booking"):/data" \
+    -v "$(hostpath "$REPO/booking-service"):/booking:ro" -e PYTHONPATH=/booking -e PYTHONDONTWRITEBYTECODE=1 \
+    -e BOOKING_DB=/data/booking.db -e BOOKING_MAIL_DIR=/data/mail -e BOOKING_DIRECTORY_URL="http://$DIRECTORY:8000" -e BOOKING_ENVIRONMENT=development \
+    "$IMAGE" python -m uvicorn booking.app:from_environment --factory --host 0.0.0.0 --port 8000 >/dev/null
+  for _ in $(seq 1 60); do
+    if curl -fsS -o /dev/null "http://127.0.0.1:$BOOKING_PORT/readyz" 2>/dev/null; then
+      docker exec "$BOOKING" python -m booking.admin synthetic-hours
+      echo "Booking ready on http://127.0.0.1:$BOOKING_PORT"; return
+    fi
+    sleep 1
+  done
+  docker logs --tail 40 "$BOOKING"; return 1
+}
+
+# SOMA (soma-service/): the model runs in Ollama on this computer; this container only checks the session and asks it.
+# Not part of "up": the model needs most of the machine's memory.
+start_soma() {
+  docker rm -f "$SOMA" >/dev/null 2>&1 || true
+  docker run -d --name "$SOMA" --network "$NET" -p "127.0.0.1:$SOMA_PORT:8000"     -v "$(hostpath "$REPO/soma-service"):/soma-service:ro" -e PYTHONPATH=/soma-service -e PYTHONDONTWRITEBYTECODE=1     -e SOMA_PORTAL_API_URL="http://$API:8000" -e SOMA_OLLAMA_URL="${SOMA_OLLAMA_URL:-http://host.docker.internal:11434}" -e SOMA_ENVIRONMENT=development     "$IMAGE" python -m uvicorn soma.app:from_environment --factory --host 0.0.0.0 --port 8000 >/dev/null
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null "http://127.0.0.1:$SOMA_PORT/readyz" 2>/dev/null && { echo "SOMA ready on http://127.0.0.1:$SOMA_PORT"; return; }
+    sleep 1
+  done
+  docker logs --tail 40 "$SOMA"; return 1
+}
+
 down() {
-  docker rm -f "$API" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$API" "$DB" "$DIRECTORY" "$BOOKING" "$SOMA" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 
@@ -63,8 +116,12 @@ case "${1:-}" in
       -e SEED_DSN="postgresql://postgres:$PG_PASSWORD@db:5432/clinical" -e SEED_ROLE_PASSWORD="$ROLE_PASSWORD" \
       "$IMAGE" python /seed/seed.py > "$STATE/seed.json"
     start_api
+    start_directory
+    start_booking
     ;;
   api) start_api "${2:-500}" ;;
+  booking) start_booking ;;
+  soma) start_soma ;;
   down) down ;;
-  *) echo "usage: $0 up | api [attempts-per-minute] | down" >&2; exit 2 ;;
+  *) echo "usage: $0 up | api [attempts-per-minute] | booking | soma | down" >&2; exit 2 ;;
 esac

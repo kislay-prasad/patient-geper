@@ -9,6 +9,7 @@
 #   @STAGING_HOST@   the public host name (exact; every other Host is refused)         e.g. portal-staging.example.org
 #   @DIST_DIR@       absolute path of the built frontend (`npm run build` -> dist/)
 #   @API_UPSTREAM@   the GEPER API address reachable ONLY from this proxy              e.g. 127.0.0.1:8000
+#   @DIRECTORY_UPSTREAM@  the public hospital directory service (clinical.directory_app), reachable ONLY from this proxy   e.g. 127.0.0.1:8001
 #   @SNIPPET_DIR@    where the two rendered geper-headers-*.conf snippets are
 #   @TLS_CERT@ @TLS_KEY@   certificate chain and key for @STAGING_HOST@
 #   @HSTS@           staging: "max-age=300"; production (after HTTPS-only is confirmed and the domain owner accepts it): "max-age=31536000; includeSubDomains"
@@ -16,8 +17,8 @@
 #   @LISTEN_HTTPS@ @LISTEN_HTTP@   listen addresses (443 / 80 in a real deployment)
 #
 # Put this file's `server` blocks inside nginx's `http {}`; also keep `server_tokens off;` there (it is repeated per server below).
-# NEVER add: Access-Control-Allow-Origin (no CORS: the UI and API share one origin), proxy_cookie_* / proxy_set_header Cookie
-# (cookie attributes are the backend's and must pass untouched), or a client-supplied X-Forwarded-* pass-through.
+# NEVER add: Access-Control-Allow-Origin (no CORS: the UI and API share one origin), proxy_cookie_* or, on /portal/,
+# proxy_set_header Cookie (cookie attributes are the backend's and must pass untouched), or a client-supplied X-Forwarded-* pass-through.
 
 # Access log WITHOUT query string, cookies, Authorization, referer or bodies. Paths can still contain report/test identifiers:
 # apply the hospital's PHI log-retention policy to this file.
@@ -101,6 +102,28 @@ server {
         include @SNIPPET_DIR@/geper-headers-api.conf;
         # Optional, hospital decision (backend checklist P11): rate-limit sign-in at the proxy as well, e.g.
         #   limit_req_zone $binary_remote_addr zone=geper_login:10m rate=20r/m;   (http{} level)  +  inside this location for login paths.
+    }
+
+    # ── the public hospital directory: a SEPARATE service, anonymous, read-only. No cookie or credential is passed to it. ─────
+    location ^~ /directory/ {
+        limit_except GET { deny all; }
+        proxy_pass http://@DIRECTORY_UPSTREAM@;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Forwarded-For   $remote_addr;         # OVERWRITE: the service limits requests per client address
+        proxy_set_header Cookie            "";                   # the patient's session cookie never reaches this service
+        proxy_set_header Authorization     "";
+        proxy_read_timeout 30s;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Server;
+        # the service's own Cache-Control (public, 60 seconds) passes through: nothing here is private
+        add_header X-Content-Type-Options    "nosniff"     always;
+        add_header Strict-Transport-Security "@HSTS@"      always;
+        add_header X-Frame-Options           "DENY"        always;
+        add_header Referrer-Policy           "no-referrer" always;
+        add_header Content-Security-Policy   "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
     }
 
     # ── health: readable only from the monitoring address (GET only; HEAD answers 405) ──────────────────────────────────────

@@ -13,7 +13,7 @@ export default defineConfig({
   webServer: {
     command: "npm run preview",
     url: `http://localhost:${PORT}/app/`,
-    env: { GEPER_UI_PORT: String(PORT), GEPER_API_URL: process.env.GEPER_API_URL ?? "http://127.0.0.1:8765" },
+    env: { GEPER_UI_PORT: String(PORT), GEPER_API_URL: process.env.GEPER_API_URL ?? "http://127.0.0.1:8765", GEPER_DIRECTORY_URL: process.env.GEPER_DIRECTORY_URL ?? "http://127.0.0.1:8865", GEPER_BOOKING_URL: process.env.GEPER_BOOKING_URL ?? "http://127.0.0.1:8965" },
     reuseExistingServer: false,
   },
   projects: [

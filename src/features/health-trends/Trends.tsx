@@ -31,7 +31,7 @@ function NothingYet() {
 export function Trends() {
   return (
     <>
-      <PageHeader title="Health Trends" intro="A place to follow measurements recorded about you on different dates." />
+      <PageHeader art="insights" title="Health Insights" intro="A place to follow measurements recorded about you on different dates." />
 
       <section className="card trends-state" aria-labelledby="trends-state">
         <NothingYet />

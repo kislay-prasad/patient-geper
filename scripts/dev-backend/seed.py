@@ -32,6 +32,7 @@ import tempfile
 import uuid
 
 import psycopg
+from psycopg import sql
 
 DSN = os.environ.get("SEED_DSN", "")
 if os.environ.get("GEPER_DEV_SEED") != "disposable" or "@db:" not in DSN:
@@ -81,6 +82,8 @@ def main():
     )
     apply_schema(conn)
     with conn.cursor() as cur:
+        # the public directory service's own login (it can only call the directory functions)
+        cur.execute(sql.SQL("ALTER ROLE clinical_directory LOGIN PASSWORD {}").format(sql.Literal(role_password)))
         cur.execute("ALTER DATABASE clinical SET clinical.data_environment = 'non_production'")
     conn.commit()
     store = InMemoryObjectStore(store_id="memory:dev")
@@ -103,8 +106,8 @@ def main():
 
     orgs = {}
     for tag, name, phone, email in (
-        ("north", "Synthetic North Hospital", "+00 000 000 100", "records@north.example.test"),
-        ("south", "Synthetic South Hospital", None, None),
+        ("north", "GEPER Lab", "+00 000 000 100", "records@north.example.test"),
+        ("south", "Hawkins Hospital", None, None),
     ):
         org_id = dao.create_organisation(name)
         # recorded for good: nothing in this organisation can ever be verified, even in a copy of this database elsewhere
@@ -123,6 +126,28 @@ def main():
             cur.execute("UPDATE organisations SET phone = %s, general_email = %s WHERE org_id = %s", (phone, email, org_id))
         conn.commit()
         orgs[tag] = {"org_id": org_id, "staff": staff, "name": name}
+
+    # ── two SYNTHETIC directory listings ──
+    # Written straight to the table: the operator routes need a signed-in operator with a second factor. Publishing through
+    # those routes is covered by the backend's own tests. The operator row below can never sign in.
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO platform_operators (email, display_name, role, bootstrap_origin) "
+            "VALUES ('directory-seed@example.test', 'Synthetic directory seed', 'operator', TRUE) RETURNING operator_id"
+        )
+        operator_id = cur.fetchone()[0]
+        for tag, city, phone, email, website, services in (
+            ("north", "Northtown", "+00 000 000 100", "records@north.example.test", "https://north.example.test",
+             ["Genetic counselling", "Hereditary cancer testing", "Carrier screening"]),
+            ("south", "Southport", "+00 000 000 200", None, None, []),
+        ):
+            cur.execute(
+                "INSERT INTO directory_listings (org_id, display_name, address_line1, city, region, country, phone, email, "
+                "website, services, consent_reference, confirmed_at, confirmed_by, published_at) "
+                "VALUES (%s,%s,%s,%s,'Synthetic Region','IN',%s,%s,%s,%s,'synthetic: no real agreement',now(),%s,now())",
+                (orgs[tag]["org_id"], orgs[tag]["name"], "1 Synthetic Street", city, phone, email, website, services, operator_id),
+            )
+    conn.commit()
 
     def person(tag, name, email, password=PASSWORD, sex="F"):
         org = orgs[tag]

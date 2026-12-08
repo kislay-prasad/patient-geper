@@ -4,7 +4,7 @@
 # docs verified nginx, so nginx is the primary reference and this is an alternative. Not verified in this rebuild,
 # and never against a real HTTPS staging host.
 #
-# Placeholders: @STAGING_HOST@  @DIST_DIR@  @API_UPSTREAM@  @HSTS@  @MONITOR_ALLOW@   (see the nginx template for their meaning)
+# Placeholders: @STAGING_HOST@  @DIST_DIR@  @API_UPSTREAM@  @DIRECTORY_UPSTREAM@  @HSTS@  @MONITOR_ALLOW@   (see the nginx template for their meaning)
 #   @TLS_DIRECTIVE@   `tls /path/cert.pem /path/key.pem` to use your own certificate, or empty to let Caddy obtain one automatically
 #   @HTTP_PORT@ @HTTPS_PORT@   80 / 443 in a real deployment
 # Caddy specifics worth knowing: it redirects HTTP→HTTPS automatically; it passes the original Host (with port) to the upstream by default
@@ -95,6 +95,29 @@
 			# Host is passed through unchanged (with port) by default; overwrite, never append, the client address:
 			header_up X-Forwarded-For {remote_host}
 			header_up -X-Forwarded-Host
+		}
+	}
+
+	# the public hospital directory: a separate, anonymous, read-only service. No cookie or credential is passed to it.
+	@directory {
+		method GET HEAD
+		path /directory/*
+	}
+	handle @directory {
+		header {
+			X-Content-Type-Options "nosniff"
+			Strict-Transport-Security "@HSTS@"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			Cross-Origin-Resource-Policy "same-origin"
+			-Server
+		}
+		reverse_proxy @DIRECTORY_UPSTREAM@ {
+			header_up X-Forwarded-For {remote_host}
+			header_up -X-Forwarded-Host
+			header_up -Cookie
+			header_up -Authorization
 		}
 	}
 

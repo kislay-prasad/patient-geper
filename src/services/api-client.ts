@@ -28,6 +28,8 @@ export interface RequestOptions {
   /** Sign-in style calls: a 401 means "not accepted", not "your session ended". */
   expectUnauthorized?: boolean;
   signal?: AbortSignal;
+  /** For the one slow call (SOMA); everything else keeps TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 export const TIMEOUT_MS = 20_000;
@@ -41,9 +43,9 @@ function describe(status: number, body: unknown): string {
   return `Request failed (${status}).`;
 }
 
-async function send(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+async function send(path: string, init: RequestInit, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
   const cancel = () => ac.abort();
   signal?.addEventListener("abort", cancel);
   try {
@@ -69,7 +71,7 @@ export async function api<T = void>(path: string, opts: RequestOptions = {}): Pr
   let res: Response | undefined;
   for (let i = 0; i < attempts; i++) {
     try {
-      res = await send(path, init, opts.signal);
+      res = await send(path, init, opts.signal, opts.timeoutMs);
       if (i < attempts - 1 && [502, 503, 504].includes(res.status)) { await new Promise((r) => setTimeout(r, RETRY_DELAY_MS)); continue; }
       break;
     } catch (e) {

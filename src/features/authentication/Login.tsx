@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { Icon } from "../../components/common/Icon";
 import { Loading, Notice } from "../../components/common/ui";
 import { ApiError, errorMessage } from "../../services/api-client";
 import { auth } from "../../services/auth";
 import type { OrganisationChoice } from "../../types/api";
 import { GeFilePencil } from "./GeFilePencil";
+import { GeneticBackdrop } from "./GeneticBackdrop";
 import { useSession } from "./session";
 
 export const REFUSED = "We couldn't sign you in. Check your email and password. After several failed attempts an account is locked for a while: wait before trying again, or contact your hospital.";
@@ -18,9 +20,19 @@ export function Login() {
   const [orgId, setOrgId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { document.title = "Sign in · GEPER Patient Portal"; }, []);
+  useEffect(() => { document.title = "Sign in · MY GE FILE"; }, []);
+  // MY GE FILE is the only brand on this screen, so the tab gets a plain icon while it is open
+  useEffect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!icon) return;
+    const { href, type } = icon;
+    icon.type = "image/svg+xml";
+    icon.href = `${import.meta.env.BASE_URL}mgf-icon.svg`;
+    return () => { icon.type = type; icon.href = href; };
+  }, []);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
   const from = (location.state as { from?: string } | null)?.from;
@@ -34,6 +46,7 @@ export function Login() {
     if (choices && !orgId) { setError("Choose which hospital you want to sign in to."); return; }
     setBusy(true);
     setError(null);
+    setReveal(false);
     try {
       const result = await auth.login(email, password, choices ? orgId : undefined);
       if (result.kind === "choose") setChoices(result.organisations);
@@ -48,16 +61,20 @@ export function Login() {
   const restart = () => { setChoices(null); setOrgId(""); setError(null); };
 
   return (
-    <main className="auth-page with-about">
-      <div className="auth-about">
-        <p className="auth-headline">Your genetic tests and reports, in one place.</p>
+    <main className="auth-page login signin">
+      <GeneticBackdrop />
+      <div className="login-brand">
+        <GeFilePencil />
+        <p className="login-tagline">Your genetic tests and reports, in one place.</p>
+        <span className="login-accent" aria-hidden="true" />
       </div>
       <div className="auth-card">
-        <div className="auth-brand">
-          {/* the page keeps a heading for screen readers; on screen the pencil title stands in its place */}
-          <h1 className="sr-only">Patient Portal</h1>
-          <GeFilePencil />
-        </div>
+        {/* There is no online registration: "Create Account" leads to the hospitals, whose page says so */}
+        <nav className="account-tabs" aria-label="Account">
+          <Link to="/portal/login" aria-current="page" replace>Sign In</Link>
+          <Link to="/hospitals">Create Account</Link>
+        </nav>
+        <h1>Sign in to your account</h1>
         {status === "loading" ? <Loading label="Checking your session" /> : (
           <form onSubmit={submit} noValidate>
             {ended === "expired" && <Notice tone="warn" title="Your session has expired">Please sign in again.</Notice>}
@@ -70,7 +87,16 @@ export function Login() {
             <label htmlFor="email">Email address</label>
             <input id="email" type="email" autoComplete="username" value={email} maxLength={320} required aria-invalid={error !== null && !email.trim() ? true : undefined} onChange={(e) => { setEmail(e.target.value); if (choices) restart(); }} />
             <label htmlFor="password">Password</label>
-            <input id="password" type="password" autoComplete="current-password" value={password} maxLength={1024} required aria-invalid={error !== null && !password ? true : undefined} onChange={(e) => { setPassword(e.target.value); if (choices) restart(); }} />
+            <div className="password-field">
+              <input id="password" type={reveal ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} maxLength={1024} required aria-invalid={error !== null && !password ? true : undefined} onChange={(e) => { setPassword(e.target.value); if (choices) restart(); }} />
+              <button type="button" aria-label={reveal ? "Hide password" : "Show password"} aria-controls="password" onClick={() => setReveal(!reveal)}>
+                <Icon name={reveal ? "eyeOff" : "eye"} />
+              </button>
+            </div>
+            <details className="forgot">
+              <summary>Forgot password?</summary>
+              <p>Contact your hospital. They create patient accounts and can reset your password. For your security this portal cannot reset a password by email.</p>
+            </details>
 
             {choices && (
               <fieldset>
@@ -85,10 +111,7 @@ export function Login() {
             )}
 
             <button type="submit" className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Signing in…" : choices ? "Continue" : "Sign in"}</button>
-            <details>
-              <summary>Forgotten your password, or no account yet?</summary>
-              <p>Contact your hospital. They create patient accounts and can reset your password. For your security this portal cannot reset a password by email.</p>
-            </details>
+            <p className="create-account">New here? <Link to="/hospitals">Create account</Link></p>
           </form>
         )}
       </div>

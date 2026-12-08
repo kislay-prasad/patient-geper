@@ -24,3 +24,9 @@ export function formatTime(iso: string): string {
 export const shortRef = (id: string) => id.replace(/-/g, "").slice(0, 8).toUpperCase();
 
 export const firstName = (full: string) => full.trim().split(/\s+/)[0] ?? "";
+
+/** A number to dial, or null when the recorded text holds more than a number (an extension, two numbers, a note). */
+export const dialable = (phone: string) => {
+  const digits = phone.replace(/[\s().-]/g, "");
+  return /^\+?\d+$/.test(digits) ? digits : null;
+};

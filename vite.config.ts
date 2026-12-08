@@ -4,9 +4,17 @@ import react from "@vitejs/plugin-react";
 
 // The session cookie is Secure + SameSite=Strict and the API refuses state-changing requests from another origin, so the
 // UI must be served from the SAME ORIGIN as the API. The dev server proxies and deliberately keeps Host unchanged.
-// The SPA lives under /app because the API owns /portal/*. Only /portal is forwarded: this application calls nothing else.
+// The SPA lives under /app because the API owns /portal/*. Besides it, only /directory, /booking and (locally) SOMA are forwarded: the public
+// hospital directory and appointment booking are separate services. This application calls nothing else.
 const target = process.env.GEPER_API_URL ?? "http://localhost:8000";
-const proxy = { "/portal": { target, changeOrigin: false } };
+const proxy = {
+  // SOMA is a separate local service under /portal/ so that the session cookie reaches it. It must be listed first.
+  // Without GEPER_SOMA_URL there is no such service, and the API answers 404.
+  ...(process.env.GEPER_SOMA_URL ? { "/portal/soma": { target: process.env.GEPER_SOMA_URL, changeOrigin: false } } : {}),
+  "/portal": { target, changeOrigin: false },
+  "/directory": { target: process.env.GEPER_DIRECTORY_URL ?? "http://localhost:8865", changeOrigin: false },
+  "/booking": { target: process.env.GEPER_BOOKING_URL ?? "http://localhost:8965", changeOrigin: false },
+};
 
 // A second line of defence in the built page itself; the reverse proxy must send the real header (docs/PATIENT_PORTAL_SECURITY.md).
 // Build only: the dev server needs inline scripts for hot reload.

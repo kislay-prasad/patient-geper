@@ -12,7 +12,7 @@ export function Privacy() {
   const load = useLoad((s) => Promise.all([privacy.getConsents(s), patientApi.getAccount(s)]));
   return (
     <>
-      <PageHeader title="Privacy & consent" intro="The consent your hospital has recorded for you, and how this portal handles your information." />
+      <PageHeader art="privacy" eyebrow="Your account" title="Privacy & consent" intro="The consent your hospital has recorded for you, and how this portal handles your information." />
       <Gate load={load}>
         {([consents, account]) => (
           <div className="split">

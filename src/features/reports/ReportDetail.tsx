@@ -22,7 +22,7 @@ export function ReportDetail() {
   const back = <BackLink to="/portal/reports">All reports</BackLink>;
   if (load.loading) return <>{back}<Loading /></>;
   if (load.errorObj instanceof ApiError && load.errorObj.status === 404) {
-    return (<>{back}<PageHeader title="Report not available" /><Empty title="This report is not available" icon="report"><p>It may not have been released, or it does not belong to your account.</p></Empty></>);
+    return (<>{back}<PageHeader art="reports" title="Report not available" /><Empty title="This report is not available" icon="report"><p>It may not have been released, or it does not belong to your account.</p></Empty></>);
   }
   if (!load.data) return <>{back}<ErrorState message={load.error ?? "Something went wrong."} onRetry={load.reload} /></>;
 
@@ -40,7 +40,7 @@ export function ReportDetail() {
   return (
     <>
       {back}
-      <PageHeader title={test ? `${testName(test)} report` : "Report"} intro={`Report reference ${shortRef(report.report_id)}`}>
+      <PageHeader art="reports" title={test ? `${testName(test)} report` : "Report"} intro={`Report reference ${shortRef(report.report_id)}`}>
         <Badge tone={status.tone}>{status.label}</Badge>
       </PageHeader>
 
