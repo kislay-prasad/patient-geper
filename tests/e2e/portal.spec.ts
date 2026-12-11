@@ -350,17 +350,15 @@ test("no unsupported sign-in provider is offered, and the password can be shown 
   await expect(password).toHaveAttribute("type", "password");
 });
 
-test("health trends is a calm empty state that leads to the timeline and requests no measurements", async ({ page }) => {
+test("health insights counts the patient's own records and leads to the timeline", async ({ page }) => {
   await signIn(page);
   await h1(page, /Hello/);
-  const requests: string[] = [];
-  page.on("request", (r) => { if (r.url().includes("/portal/me/")) requests.push(r.url()); });
   await nav(page, "Health Insights");
   await h1(page, "Health Insights");
-  await expect(page.getByRole("heading", { name: "No measurements are available" })).toBeVisible();
-  await check(page, "trends-empty");
-  expect(requests).toEqual([]);
-  await page.getByRole("link", { name: "View your timeline" }).click();
+  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByText(/not a statement about your health/)).toBeVisible();
+  await check(page, "trends-overview");
+  await page.getByRole("link", { name: "timeline", exact: true }).click();
   await h1(page, "Genetic Timeline");
 });
 
@@ -472,8 +470,7 @@ test("SOMA hands over a report, lists tests and books with a doctor, without the
   await signIn(page);
   await h1(page, "Hello, Alex");
   const card = page.getByRole("region", { name: "SOMA" });
-  await card.getByRole("button", { name: "Start a conversation" }).click();
-  const ask = async (text: string) => { await card.getByLabel("Your question").fill(text); await card.getByRole("button", { name: "Ask SOMA" }).click(); };
+  const ask = async (text: string) => { await card.getByLabel("Ask SOMA a question").fill(text); await card.getByRole("button", { name: "Ask SOMA", exact: true }).click(); };
 
   await ask("Where is my report?");
   const download = page.waitForEvent("download");
@@ -482,11 +479,10 @@ test("SOMA hands over a report, lists tests and books with a doctor, without the
   await check(page, "soma-report");
 
   await ask("I am confused which test to take");
-  await expect(card.getByText("Carrier Screening")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Book a free consultation" })).toBeVisible();
+  await expect(card.getByText(/Carrier Screening/)).toBeVisible();
   await check(page, "soma-tests");
 
-  await ask("When is Dr Rohan available?");
+  await ask("Show me the booking form for Dr Rohan");
   await expect(card.getByText("Tuesday 14:00 to 17:00")).toBeVisible();
   await card.locator("input[name=soma-slot]").first().check();
   await card.getByLabel("Phone number").fill(`+00${Date.now()}`);

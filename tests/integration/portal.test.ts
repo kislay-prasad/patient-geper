@@ -115,8 +115,9 @@ describe("password", () => {
     expect((await failure(patient.getProfile())).status).toBe(401);
     expect((await failure(signIn("dana@example.test"))).status).toBe(401);
     await signIn("dana@example.test", "another-synthetic-passphrase-63");
-    // put it back, so the stack can be tested again
-    await auth.changePassword("another-synthetic-passphrase-63", seed.password);
+    // put it back, so the stack can be tested again. The server refuses a password under 12 characters, so a short
+    // seed password cannot be restored: that stack must be rebuilt (stack.sh up) before this runs again.
+    if (seed.password.length >= 12) await auth.changePassword("another-synthetic-passphrase-63", seed.password);
   });
 
   it("blocks everything until an assigned password is replaced", async () => {

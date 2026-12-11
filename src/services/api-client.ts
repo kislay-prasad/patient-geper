@@ -23,12 +23,12 @@ export function onSessionEvent(fn: (reason: "expired" | "password_change_require
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   body?: unknown;
   /** Sign-in style calls: a 401 means "not accepted", not "your session ended". */
   expectUnauthorized?: boolean;
   signal?: AbortSignal;
-  /** For the one slow call (SOMA); everything else keeps TIMEOUT_MS. */
+  /** For a slow call; everything else keeps TIMEOUT_MS. */
   timeoutMs?: number;
 }
 
@@ -129,6 +129,7 @@ export function errorMessage(e: unknown): string {
     if (e.status === 401) return "Your session has ended. Please sign in again.";
     if (e.status === 403) return "That action isn't allowed.";
     if (e.status === 404) return "We couldn't find that record.";
+    if (e.detail === "too_many_bookings") return "This phone number already has the most upcoming appointments allowed. Use another number, or call your hospital.";
     if (e.status === 429) return "Too many attempts. Please wait a minute and try again.";
     if (e.status >= 500) return "The service is having a problem. Please try again shortly.";
   }

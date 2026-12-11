@@ -36,9 +36,15 @@ ROLE_PASSWORD=disposable_dev_only_role
 # Docker on Windows wants a Windows path for mounts and build contexts.
 hostpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
+# "Continue with Google / Microsoft": the keys live in a private file in your home folder, never in this repository.
+# Without the file the buttons are simply not shown. See docs/GOOGLE_MICROSOFT_SIGN_IN.md.
+SIGNIN_ENV="${GEPER_SIGNIN_ENV:-$HOME/.portal_signin.env}"
+
 start_api() {
   docker rm -f "$API" >/dev/null 2>&1 || true
-  docker run -d --name "$API" --network "$NET" -p "127.0.0.1:$PORT:8000" \
+  local signin=()
+  if [ -f "$SIGNIN_ENV" ]; then signin=(--env-file "$(hostpath "$SIGNIN_ENV")"); fi
+  docker run -d --name "$API" --network "$NET" -p "127.0.0.1:$PORT:8000" ${signin[@]+"${signin[@]}"} \
     -v "$(hostpath "$BACKEND"):/src:ro" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 \
     -v "$(hostpath "$HERE"):/devbackend:ro" -v "$(hostpath "$STATE"):/state:ro" -e GEPER_DEV_SEED=disposable \
     -e CLINICAL_WEB_DSN="postgresql://clinical_web:$ROLE_PASSWORD@db:5432/clinical" \
@@ -113,7 +119,7 @@ case "${1:-}" in
     mkdir -p "$STATE"
     docker run --rm --network "$NET" -v "$(hostpath "$BACKEND"):/src:ro" -v "$(hostpath "$HERE"):/seed:ro" -v "$(hostpath "$STATE"):/state" \
       -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 -e GEPER_DEV_SEED=disposable -e CLINICAL_TENANT_MODE=legacy \
-      -e SEED_DSN="postgresql://postgres:$PG_PASSWORD@db:5432/clinical" -e SEED_ROLE_PASSWORD="$ROLE_PASSWORD" \
+      -e SEED_DSN="postgresql://postgres:$PG_PASSWORD@db:5432/clinical" -e SEED_ROLE_PASSWORD="$ROLE_PASSWORD" -e SEED_TEST_PASSWORD="$(cat "$(dirname "$0")/../../.dev-stack-test-password")" \
       "$IMAGE" python /seed/seed.py > "$STATE/seed.json"
     start_api
     start_directory

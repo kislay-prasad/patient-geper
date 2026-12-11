@@ -20,7 +20,11 @@ describe("patient-only application", () => {
   });
 
   it("reaches the network only through the API client and the anonymous directory and booking clients", () => {
-    expect(offenders(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/)).toEqual(["src/services/api-client.ts", "src/services/booking.ts", "src/services/directory.ts"]);
+    expect(offenders(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/)).toEqual(["src/services/api-client.ts", "src/services/booking.ts", "src/services/directory.ts", "src/services/soma-voice.ts"]);
+    // SOMA's voice reads only this site's own recordings, without the session cookie
+    const voice = sources.find((s) => s.file === "src/services/soma-voice.ts")!.text;
+    expect(voice).toContain('credentials: "omit"');
+    expect(voice).toContain("soma/voice/");
     for (const area of ["directory", "booking"]) {
       const client = sources.find((s) => s.file === `src/services/${area}.ts`)!.text;
       expect(client).toContain('credentials: "omit"');
@@ -33,9 +37,12 @@ describe("patient-only application", () => {
   });
 
   it("stores nothing in the browser, logs nothing and loads nothing from third parties", () => {
-    expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie|serviceWorker/)).toEqual([]);
+    expect(offenders(/sessionStorage|indexedDB|document\.cookie|serviceWorker/)).toEqual([]);
+    // the one exception: the "Hey Soma" choices, and the phone number last booked with (removed at sign-out)
+    expect(offenders(/localStorage/)).toEqual(["src/utils/soma-settings.ts"]);
     expect(offenders(/console\.|dangerouslySetInnerHTML/)).toEqual([]);
-    expect(offenders(/https?:\/\//)).toEqual([]);
+    // the one exception: a link to Google Maps that the patient may tap, with only the hospital's name and address in it
+    expect(offenders(/https?:\/\//)).toEqual(["src/utils/soma-contact.ts"]);
     expect(offenders(/style=\{/)).toEqual([]); // the content security policy forbids inline styles
   });
 });

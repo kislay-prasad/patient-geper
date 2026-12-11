@@ -38,9 +38,9 @@ DSN = os.environ.get("SEED_DSN", "")
 if os.environ.get("GEPER_DEV_SEED") != "disposable" or "@db:" not in DSN:
     sys.exit("seed.py runs only inside the disposable dev stack (see stack.sh).")
 
-# Development-only passwords for synthetic accounts.
-PASSWORD = "synthetic-portal-passphrase-41"
-TEMPORARY_PASSWORD = "temporary-synthetic-passphrase-52"
+# Development-only password for synthetic accounts. It is not kept in the repository: stack.sh passes it in from the
+# untracked file .dev-stack-test-password (the owner picks something easy to type there).
+PASSWORD = TEMPORARY_PASSWORD = os.environ["SEED_TEST_PASSWORD"]
 
 import clinical.data_access as data_access  # noqa: E402
 import clinical.data_provenance as data_provenance  # noqa: E402

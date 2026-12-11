@@ -3,6 +3,8 @@ import { useParams } from "react-router-dom";
 import { BackLink, Card, Empty, Gate, Notice } from "../../components/common/ui";
 import { useLoad } from "../../hooks/useLoad";
 import { ApiError } from "../../services/api-client";
+import { useSession } from "../authentication/session";
+import { rememberBooked } from "../../utils/appointments";
 import { booking, type Booked, type Match, type OpeningHours } from "../../services/booking";
 import { directory, type Hospital } from "../../services/directory";
 import { bookingProblem, hoursByDay, slotText, zoneName } from "../../utils/booking-text";
@@ -34,6 +36,7 @@ function Confirmation({ booked, hospital }: { booked: Booked; hospital: Hospital
 }
 
 function BookingForm({ hospital, first, last, onBooked }: { hospital: Hospital; first: string; last: string; onBooked: (b: Booked) => void }) {
+  const { patient } = useSession();
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [found, setFound] = useState<Match | null>(null);
@@ -69,7 +72,9 @@ function BookingForm({ hospital, first, last, onBooked }: { hospital: Hospital; 
     setBusy(true);
     setError(null);
     try {
-      onBooked(await booking.book({ listing_id: hospital.listing_id, starts_at: slot, name: name.trim(), phone: phone.trim(), email: email.trim() || undefined, consent }));
+      const made = await booking.book({ listing_id: hospital.listing_id, starts_at: slot, name: name.trim(), phone: phone.trim(), email: email.trim() || undefined, consent });
+      rememberBooked(patient?.patient_id, made);
+      onBooked(made);
     } catch (err) {
       setError(bookingProblem(err));
       // the list is out of date: show what is free now

@@ -1,8 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useSession } from "../../features/authentication/session";
 import { reports as reportsApi } from "../../services/reports";
 import { getTests } from "../../services/tests";
 import { firstName } from "../../utils/format";
+import { appointmentNotices } from "../../utils/appointments";
+import { savedAppointments, useAppointmentsVersion } from "../../utils/soma-settings";
 import { recordNotices, type RecordNotice } from "../../utils/model";
 import { Icon } from "../common/Icon";
 
@@ -43,18 +46,48 @@ function Popover({ id, className, label, button, onOpen, children }: { id: strin
 
 export function Bell() {
   const { notices, publish } = useNotices();
+  const { patient } = useSession();
   const [failed, setFailed] = useState(false);
-  const read = () => {
-    setFailed(false);
+  const [fresh, setFresh] = useState(false); // something new has arrived since it was last opened
+  const [, setTick] = useState(0);
+  const known = useRef<Set<string> | null>(null);
+  useAppointmentsVersion(); // a new booking shows at once
+  const reminders = patient ? appointmentNotices(savedAppointments(patient.patient_id), new Date()) : [];
+  const read = (quiet = false) => {
+    if (!quiet) setFailed(false);
     Promise.all([getTests(), reportsApi.getAll(), reportsApi.getVersions()]).then(
       ([tests, reportList, versions]) => publish(recordNotices(tests, reportList, versions)),
-      () => setFailed(true),
+      () => { if (!quiet) setFailed(true); },
     );
   };
-  const count = notices?.length ?? 0;
+  // the live feed: the records are read again every minute while the page is in view, and the clock moves on for reminders
+  const reading = useRef(read);
+  reading.current = read;
+  useEffect(() => {
+    reading.current(true);
+    const timer = setInterval(() => { if (document.visibilityState !== "hidden") { reading.current(true); setTick((n) => n + 1); } }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const keys = [...(notices ?? []).map((n) => n.key), ...reminders.filter((r) => r.near).map((r) => r.key)];
+  const seen = keys.join("|");
+  useEffect(() => {
+    if (notices === null) return;
+    if (known.current && keys.some((k) => !known.current!.has(k))) setFresh(true);
+    known.current = new Set(keys);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen, notices === null]);
+  const count = (notices?.length ?? 0) + reminders.filter((r) => r.near).length;
   return (
-    <Popover id="notices" className="round-button" label={count ? `Notifications, ${count} to look at` : "Notifications"} onOpen={read}
+    <Popover id="notices" className={`round-button${fresh ? " bell-new" : ""}`} label={count ? `Notifications, ${count} to look at` : "Notifications"} onOpen={() => { setFresh(false); read(); }}
       button={<><Icon name="bell" />{count > 0 && <span className="dot" aria-hidden="true" />}</>}>
+      {reminders.length > 0 && (
+        <>
+          <p className="popover-title">Your appointments</p>
+          <ul className="list">
+            {reminders.map((r) => <li key={r.key}><Link to="/portal/dashboard">{r.title}</Link><p className="muted">{r.text} · Ref {r.ref}</p></li>)}
+          </ul>
+        </>
+      )}
       <p className="popover-title">From your records</p>
       {failed ? <p role="alert">Your records could not be checked just now.</p>
         : notices === null ? <p className="muted" role="status">Checking your records…</p>

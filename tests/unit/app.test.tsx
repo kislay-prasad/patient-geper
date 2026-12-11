@@ -22,7 +22,8 @@ describe("sign-in and session", () => {
     renderAt("/portal/reports");
     await screen.findByRole("button", { name: "Sign in" });
     expect(where()).toBe("/portal/login");
-    expect(calls(fn)).toEqual(["GET /portal/me"]);
+    // the sign-in page also asks which outside sign-ins are offered; that is not anybody's record
+    expect(calls(fn).filter((c) => c !== "GET /portal/oauth/providers")).toEqual(["GET /portal/me"]);
     expect(screen.queryByText(/expired/i)).toBeNull();
     expect(screen.queryByText(/organisation id/i)).toBeNull();
   });
@@ -248,23 +249,28 @@ describe("pages", () => {
     expect(screen.getByRole("navigation", { name: "Portal" })).toBeInTheDocument();
   });
 
-  it("health trends says no measurements are available, links to the timeline, draws nothing and calls nothing", async () => {
+  it("health insights counts what the records say, links to the timeline, and states no result", async () => {
     const fn = await open("/portal/trends");
     expect(await screen.findByRole("heading", { level: 1, name: "Health Insights" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "No measurements are available" })).toBeInTheDocument();
-    expect(screen.getByText("This is not a statement about your health.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View your timeline" })).toHaveAttribute("href", "/portal/timeline");
-    expect(calls(fn)).toEqual(["GET /portal/me"]);
-    expect(within(screen.getByRole("main")).queryByRole("img")).toBeNull(); // the shell's wordmark is outside the page
-    // the only figures a patient could take for a result would be digits: there are none
-    expect(screen.getByRole("main")).not.toHaveTextContent(/\d/);
+    expect(await screen.findByRole("heading", { name: "At a glance" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Synthetic Panel" })).toHaveAttribute("href", `/portal/tests/${ORDER_ID}`);
+    expect(screen.getByText(/It is not a statement about your health/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "timeline" })).toHaveAttribute("href", "/portal/timeline");
+    // the bell checks the records too, so some are asked for twice: what matters is that no other kind of record is read
+    expect([...new Set(calls(fn).filter((c) => c.startsWith("GET /portal/me/")))].sort()).toEqual(["GET /portal/me/reports", "GET /portal/me/tests", "GET /portal/me/test-details", "GET /portal/me/trends"].sort());
+    expect(within(screen.getByRole("main")).queryByRole("img")).toBeNull();
+  });
+
+  it("health insights says so when there is nothing yet", async () => {
+    await open("/portal/trends", { ...signedIn(), "GET /portal/me/tests": { body: [] }, "GET /portal/me/test-details": { body: [] }, "GET /portal/me/reports": { body: [] }, "GET /portal/me/trends": { body: [] } });
+    expect(await screen.findByRole("heading", { name: "Nothing to show yet" })).toBeInTheDocument();
   });
 
   it("profile and privacy are read-only", async () => {
     await open("/portal/profile");
     await heading("Profile");
     expect(await screen.findByText("3 Feb 1990")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("textbox").map((box) => box.getAttribute("aria-label"))).toEqual(["Ask SOMA a question"]); // SOMA's bar is the only one
     expect(screen.queryByText(patient.patient_id)).toBeNull();
   });
 
@@ -310,7 +316,7 @@ describe("pages", () => {
     await userEvent.click(screen.getByRole("button", { name: "Notifications, 1 to look at" }));
     act(() => screen.getByRole("button", { name: /^Account for/ }).focus()); // by keyboard, with no click
     expect(screen.queryByRole("link", { name: "A report has a newer version" })).toBeNull();
-    expect(calls(fn).filter((c) => !c.startsWith("GET /portal/me"))).toEqual(["GET /portal/soma/status"]);
+    expect(calls(fn).filter((c) => !c.startsWith("GET /portal/me"))).toEqual([]);
   });
 
   const HOSPITAL = "55555555-5555-4555-8555-555555555555";
@@ -318,7 +324,7 @@ describe("pages", () => {
   const schedule = (over: Record<string, unknown> = {}) => ({
     bookable: true, timezone: "Asia/Kolkata", slot_minutes: 30, hours: [{ weekday: 0, opens: "09:00", closes: "17:00" }],
     first_date: "2026-06-01", last_date: "2026-07-31", free_consultation: true, tests: ["Synthetic Panel", "Second Panel"],
-    doctors: [{ doctor_id: DOCTOR, name: "Dr. Test Asha", hours: [{ weekday: 0, opens: "09:00", closes: "12:00" }] }], ...over,
+    doctors: [{ doctor_id: DOCTOR, name: "Dr. Asha", hours: [{ weekday: 0, opens: "09:00", closes: "12:00" }] }], ...over,
   });
   const SLOTS = `GET /booking/hospitals/${HOSPITAL}/slots?date=2026-06-01&at=09%3A00&doctor=${DOCTOR}`;
   const withHospital = (over: Record<string, unknown> = {}): Routes => ({
@@ -329,10 +335,170 @@ describe("pages", () => {
     "POST /booking/appointments": { status: 201, body: { reference: "MGF-AAAA-BBBB", hospital_name: "Synthetic Hospital", starts_at: "2026-06-01T09:00", timezone: "Asia/Kolkata", sending_to_hospital: false } },
   });
   const ask = async (text: string) => {
-    await userEvent.click(await screen.findByRole("button", { name: "Start a conversation" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), `${text}{Enter}`);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Ask SOMA a question" }), `${text}{Enter}`);
   };
-  const toModel = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url]) => url === "/portal/soma/ask");
+  const toModel = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url]) => String(url).startsWith("/portal/soma"));
+
+  it("SOMA's search bar answers in a drop-down, writing only, with no face, and closes again", async () => {
+    await open("/portal/dashboard");
+    await ask("hello");
+    expect(screen.getByText("Welcome! Hi, how can I assist you?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ved (male)" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Welcome! Hi, how can I assist you?")).toBeNull();
+  });
+
+  it("SOMA offers questions to pick from under the empty bar", async () => {
+    await open("/portal/dashboard");
+    await userEvent.click(await screen.findByRole("textbox", { name: "Ask SOMA a question" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show my reports" }));
+    expect(document.querySelector(".soma-asked")).toHaveTextContent("You asked: Show my reports");
+  });
+
+  it("SOMA's search bar is on other pages too, and a new page puts the answer away", async () => {
+    await open("/portal/reports");
+    await ask("hello");
+    await userEvent.click(screen.getByRole("link", { name: "Contact your hospital" }));
+    expect(screen.queryByText("Welcome! Hi, how can I assist you?")).toBeNull();
+  });
+
+  it("SOMA's button beside the bar offers a chatbot, the visual help assistant and a voice assistant", async () => {
+    await open("/portal/dashboard", withHospital());
+    await userEvent.click(await screen.findByRole("button", { name: "Assistants" }));
+    const picker = screen.getByRole("dialog", { name: "Choose an assistant" });
+    expect(Array.from(picker.querySelectorAll("button"), (b) => b.firstChild?.textContent)).toEqual(["Chatbot", "Help assistant (Visual)", "Voice assistant"]);
+    await userEvent.click(screen.getByRole("button", { name: /^Chatbot/ }));
+    expect(screen.queryByRole("dialog", { name: "Choose an assistant" })).toBeNull();
+    expect(screen.getByText(/What would you like\?/)).toBeInTheDocument();
+  });
+
+  it("asking SOMA for dark or light mode changes the page", async () => {
+    await open("/portal/dashboard", withHospital());
+    await ask("make it dark mode for my page");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByText("Done. Dark mode is on.")).toBeInTheDocument();
+    await ask("turn on the dark mode");
+    expect(screen.getByText("It's already in dark mode.")).toBeInTheDocument();
+    await ask("make it light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("the lamp in the top bar switches between light and dark mode, and the choice is kept", async () => {
+    await open("/portal/dashboard", withHospital());
+    const lamp = await screen.findByRole("button", { name: "Dark mode" });
+    await userEvent.click(lamp);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(lamp).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("portal-theme")).toBe("dark");
+    await userEvent.click(lamp);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(lamp).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("saying 'switch to ...' moves between the chatbot, the visual assistant and the voice assistant", async () => {
+    await open("/portal/dashboard", withHospital());
+    await userEvent.click(await screen.findByRole("button", { name: "Assistants" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Chatbot/ }));
+    await ask("okay I wanna go with the visual assistant");
+    await userEvent.click(await screen.findByRole("button", { name: "Ira (female)" }));
+    expect(screen.getByRole("dialog", { name: "Help assistant (Visual)" })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "switch to the chatbot{Enter}");
+    expect(screen.queryByRole("dialog", { name: "Help assistant (Visual)" })).toBeNull();
+    expect(screen.getByText(/What would you like\?/)).toBeInTheDocument();
+    await ask("I want the visual assistant");
+    expect(screen.getByRole("dialog", { name: "Help assistant (Visual)" })).toBeInTheDocument(); // Ira is remembered
+    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "I want to use the visual assistant{Enter}");
+    expect(screen.getByText("I'm right here. What would you like?")).toBeInTheDocument();
+  });
+
+  it("SOMA's virtual assistant asks for Ved or Ira first, then welcomes the patient", async () => {
+    await open("/portal/dashboard");
+    await userEvent.click(await screen.findByRole("textbox", { name: "Ask SOMA a question" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Help assistant/ }));
+    expect(screen.queryByRole("textbox", { name: "Your question" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ira (female)" }));
+    expect(screen.getByText("Hi, I'm Ira. I can open pages, read your reports, and book appointments. What would you like?")).toBeInTheDocument();
+    expect(screen.queryByText(/Here is what I can do for you/)).toBeNull(); // the long list only when asked
+    expect(screen.getByRole("textbox", { name: "Your question" })).toBeInTheDocument();
+  });
+
+  it("SOMA's virtual assistant takes the patient to a page, and waits in the corner there", async () => {
+    await open("/portal/dashboard");
+    await userEvent.click(await screen.findByRole("textbox", { name: "Ask SOMA a question" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Help assistant/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Ira (female)" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "take me to settings{Enter}");
+    await heading("Settings");
+    expect(screen.getByRole("dialog", { name: "Help assistant (Visual)" })).toHaveAttribute("aria-modal", "false");
+    expect(screen.getByText(/I'll stay in the corner/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Maximize" }));
+    expect(screen.getByRole("dialog", { name: "Help assistant (Visual)" })).toHaveAttribute("aria-modal", "true");
+  });
+
+  it("SOMA's search bar takes the patient to a page too", async () => {
+    await open("/portal/dashboard");
+    await ask("take me to my profile");
+    await heading("Profile");
+    expect(screen.queryByRole("dialog", { name: "Help assistant (Visual)" })).toBeNull();
+  });
+
+  it("SOMA keeps a frightened patient company: all fixed kind words, no model, until they feel better", async () => {
+    const fn = await open("/portal/dashboard");
+    await ask("I am so scared about my report");
+    expect(await screen.findByText(/That sounds really frightening/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download report (PDF)" })).toBeNull(); // no report is thrown at them
+    expect(fn.mock.calls.filter(([url]) => String(url).includes("/portal/soma/"))).toHaveLength(0); // never the model: all fixed words
+    await say("I keep thinking about the worst, I am so afraid");
+    expect(await screen.findByText(/It makes sense to feel afraid/)).toBeInTheDocument();
+    expect(fn.mock.calls.filter(([url]) => String(url).includes("/portal/soma/"))).toHaveLength(0);
+    await say("I am okay now");
+    expect(await screen.findByText(/I'm glad you are feeling a little steadier/)).toBeInTheDocument();
+  });
+
+  it("SOMA answers talk of ending a life with care and stays with them", async () => {
+    await open("/portal/dashboard");
+    await ask("I don't want to live anymore");
+    // warmth first, then the way to help
+    expect(await screen.findByText(/I'm right here with you, and I'm listening/)).toBeInTheDocument();
+    expect(screen.getByText(/call 112, the emergency number, or Tele-MANAS on 14416/)).toBeInTheDocument();
+    expect(screen.getByText(/Are you safe right now\?/)).toBeInTheDocument();
+    await say("I can't go on");
+    expect(await screen.findByText(/I'm not going anywhere|You don't have to go through it alone|staying right here/)).toBeInTheDocument();
+  });
+
+  it("the visual assistant asks Ved or Ira once, then opens with them", async () => {
+    await open("/portal/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Assistants" }));
+    await user.click(await screen.findByRole("button", { name: /Help assistant \(Visual\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Ira (female)" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(await screen.findByRole("button", { name: "Assistants" }));
+    await user.click(await screen.findByRole("button", { name: /Help assistant \(Visual\)/ }));
+    expect(screen.queryByRole("button", { name: "Ira (female)" })).toBeNull(); // not asked again
+    expect(screen.queryByText("Who would you like to talk to?")).toBeNull();
+  });
+
+  it("a feeling about the reports is not a goodbye or a request to open them", async () => {
+    await open("/portal/dashboard");
+    await ask("my reports are not bad");
+    expect(await screen.findByText(/Glad to hear that/)).toBeInTheDocument();
+  });
+
+  it("SOMA is kind to 'I don't feel well' and asks whether it is the body or the heart", async () => {
+    await open("/portal/dashboard");
+    await ask("I don't feel well");
+    expect(await screen.findByText(/I'm sorry you're not feeling well/)).toBeInTheDocument();
+    expect(screen.getByText(/body, or are you feeling low or upset/)).toBeInTheDocument();
+  });
+
+  it("a plain request ends the comfort and is carried out", async () => {
+    await open("/portal/dashboard");
+    await ask("I'm so worried");
+    await screen.findByText(/That sounds really frightening/);
+    await say("take me to settings");
+    await heading("Settings");
+  });
 
   it("SOMA hands over the current report to download, without the model", async () => {
     const fn = await open("/portal/dashboard");
@@ -342,82 +508,228 @@ describe("pages", () => {
     expect(toModel(fn)).toHaveLength(0);
   });
 
-  it("SOMA does not read out what a result means", async () => {
-    const fn = await open("/portal/dashboard", { ...signedIn(), "GET /portal/soma/status": { body: { connected: true } } });
+  const say = async (line: string) => userEvent.type(screen.getByRole("textbox", { name: "Ask SOMA a question" }), `${line}{Enter}`);
+  const summaryReads = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url]) => String(url).endsWith("/summary"));
+  const approved = {
+    report_id: REPORT_2, test_name: "Sample Panel", synthetic: false, introduction: "Approved introduction.", condition_label: "Condition",
+    sections: [{
+      heading: "A finding of uncertain significance", meaning: "Approved meaning.", significance: "Approved significance.",
+      limitations: "Approved limits.", follow_up: "Approved next steps.",
+      findings: [{ gene: "BRCA1", classification: "Uncertain significance", conditions: [], condition_statement: null }],
+    }],
+    follow_up: "See your doctor.", limitations: "Not every change is looked for.", general_guidance: "Keep this report.",
+  };
+
+  it("SOMA asks before going through a report, gives it short, and in full only if wanted", async () => {
+    const fn = await open("/portal/dashboard", { ...signedIn(), [`GET /portal/me/reports/${REPORT_2}/summary`]: { body: approved } });
     await ask("What does my report say?");
-    expect(await screen.findByText(/Please talk it through/)).toBeInTheDocument();
+    expect(await screen.findByText(/Other people near you may hear it/)).toBeInTheDocument();
+    expect(summaryReads(fn)).toHaveLength(0);
+    expect(screen.queryByText("Approved meaning.")).toBeNull();
+    await say("yes");
+    const short = await screen.findByText(/Do you want the full details\?/);
+    expect(short).toHaveTextContent("Your report lists 1 finding. Gene BRCA1: Uncertain significance. Approved meaning.");
+    expect(short).not.toHaveTextContent("Approved limits.");
+    await say("yes");
+    expect(await screen.findByText("Approved limits.")).toBeInTheDocument();
+    expect(screen.getByText("BRCA1")).toBeInTheDocument();
+    expect(summaryReads(fn)).toHaveLength(1);
+    expect(toModel(fn)).toHaveLength(0); // the chatbot only writes
+  });
+
+  it("SOMA fetches nothing about the result when the patient says no", async () => {
+    const fn = await open("/portal/dashboard");
+    await ask("Explain my report");
+    await screen.findByText(/Shall I\?/);
+    await say("no");
+    expect(await screen.findByText(/You can still download your report/)).toBeInTheDocument();
+    expect(summaryReads(fn)).toHaveLength(0);
+  });
+
+  it("SOMA asks the model what was meant only when its own rules do not know, and still asks before a result", async () => {
+    const fn = await open("/portal/dashboard", { ...signedIn(), "POST /portal/soma/understand": { body: { intent: "meaning" } } });
+    await ask("Is there anything to worry about?");
+    expect(await screen.findByText(/Other people near you may hear it/)).toBeInTheDocument();
+    expect(toModel(fn)).toHaveLength(1);
+    expect(summaryReads(fn)).toHaveLength(0);
+  });
+
+  it("SOMA explains a test with the model, from the page, and warns that it may be wrong", async () => {
+    const fn = await open("/portal/dashboard", { ...signedIn(), "POST /portal/soma/explain": { body: { answer: "A hearing loss panel looks at genes linked to hearing. Your doctor knows why it was ordered." } } });
+    await ask("What is a hearing loss panel?");
+    expect(await screen.findByText(/looks at genes linked to hearing/)).toHaveTextContent("I might be wrong, so please check with your doctor.");
+    expect(summaryReads(fn)).toHaveLength(0);
+    const sent = JSON.parse(String(toModel(fn)[0]![1]?.body));
+    expect(sent.question).toBe("What is a hearing loss panel?");
+    expect(sent.page).not.toContain("Ask SOMA");
+  });
+
+  it("SOMA does not show the report just because the model guessed so", async () => {
+    await open("/portal/dashboard", { ...signedIn(), "POST /portal/soma/understand": { body: { intent: "reports" } } });
+    await ask("Purple elephants");
+    expect(await screen.findByText(/I didn't understand that/)).toBeInTheDocument();
+  });
+
+  it("SOMA puts the hospital's number on the screen when asked", async () => {
+    const fn = await open("/portal/dashboard", signedIn());
+    await ask("Can you display the number?");
+    expect(await screen.findByRole("button", { name: "Copy number" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Call" })).toHaveAttribute("href", expect.stringMatching(/^tel:/));
+    expect(summaryReads(fn)).toHaveLength(0);
+  });
+
+  it("SOMA ignores an answer from the model that is not on its list", async () => {
+    await open("/portal/dashboard", { ...signedIn(), "POST /portal/soma/understand": { body: { intent: "yes" } } });
+    await ask("Purple elephants");
+    expect(await screen.findByText(/I didn't understand that/)).toBeInTheDocument();
+  });
+
+  it("SOMA says so when no summary has been approved", async () => {
+    await open("/portal/dashboard", { ...signedIn(), [`GET /portal/me/reports/${REPORT_2}/summary`]: { status: 404, body: { detail: "report_document_not_available" } } });
+    await ask("What does my report say?");
+    await screen.findByText(/Shall I\?/);
+    await say("yes please");
+    expect(await screen.findByText(/has not approved a summary/)).toBeInTheDocument();
+  });
+  const posts = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url, init]) => url === "/booking/appointments" && init?.method === "POST");
+
+  it("SOMA books by conversation, with no form, and only after a yes", async () => {
+    vi.setSystemTime(new Date("2026-05-30T10:00:00")); // so that "1 June" is the day the hospital offers
+    const fn = await open("/portal/dashboard", withHospital());
+    await ask("I want to book an appointment");
+    expect(await screen.findByText(/Which date would you like to come/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    await say("1 June");
+    expect(await screen.findByText(/What time suits you/)).toBeInTheDocument();
+    await say("9 am");
+    expect(await screen.findByText(/What phone number/)).toBeInTheDocument();
+    await say("000 000 0001");
+    expect(await screen.findByText(/Shall I book this appointment/)).toHaveTextContent("shared with your hospital");
+    expect(posts(fn)).toHaveLength(0);
+    await say("yes");
+    expect(await screen.findByText(/Reference code: MGF-AAAA-BBBB/)).toBeInTheDocument();
+    expect(JSON.parse(String(posts(fn)[0][1]?.body))).toEqual({
+      listing_id: HOSPITAL, starts_at: "2026-06-01T09:00", name: "Test Person", phone: "0000000001", consent: true, doctor_id: DOCTOR, free_consultation: false,
+    });
+    vi.useRealTimers();
+  });
+
+  it.each(["Thursday will work for me", "that will work for me, my genetic test", "yeah the genetic counselling is fine", "okay it works, the DNA test", "genes will work for me"])("SOMA stays in the booking when a step is answered with '%s'", async (reply) => {
+    vi.setSystemTime(new Date("2026-05-30T10:00:00"));
+    await open("/portal/dashboard", withHospital());
+    await ask("Book an appointment on 1 June at 9 am");
+    await screen.findByText(/What phone number/, { selector: ".soma-answer" });
+    await say(reply);
+    await new Promise((r) => setTimeout(r, 300));
+    const last = [...document.querySelectorAll(".soma-answer")].map((e) => e.textContent ?? "").join(" ");
+    expect(last).not.toMatch(/genes? (are|is)|DNA is|instructions for building|inherit/i);
+    expect(last).toMatch(/did not get the number/i);
+    vi.useRealTimers();
+  });
+
+  it("SOMA books nothing when the patient says no", async () => {
+    vi.setSystemTime(new Date("2026-05-30T10:00:00"));
+    const fn = await open("/portal/dashboard", withHospital());
+    await ask("Book an appointment on 1 June at 9 am");
+    expect(await screen.findByText(/What phone number/)).toBeInTheDocument();
+    await say("0000000001");
+    await screen.findByText(/Shall I book this appointment/);
+    await say("no");
+    expect(await screen.findByText(/What should I change/)).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
+  it("SOMA lets the patient correct a wrong phone number, then books the right one", async () => {
+    vi.setSystemTime(new Date("2026-05-30T10:00:00"));
+    const fn = await open("/portal/dashboard", withHospital());
+    await ask("Book an appointment on 1 June at 9 am");
+    await screen.findByText(/What phone number/, { selector: ".soma-answer" });
+    await say("98848 83");
+    expect(await screen.findByText(/only got part of your number/, { selector: ".soma-answer" })).toHaveTextContent("9884883");
+    await say("210");
+    expect(await screen.findByText(/Shall I book this appointment/, { selector: ".soma-answer" })).toHaveTextContent("Phone: 9884883210");
+    await say("You made a mistake entering my phone number.");
+    expect(await screen.findByText(/tell me your phone number again/, { selector: ".soma-answer" })).toBeInTheDocument();
+    await say("000 000 0002");
+    expect(await screen.findByText(/Shall I book this appointment/, { selector: ".soma-answer" })).toHaveTextContent("Phone: 0000000002");
+    await say("No, my number is 000 000 0003");
+    expect(await screen.findByText(/Phone: 0000000003/, { selector: ".soma-answer" })).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    await say("yes");
+    await screen.findByText(/Reference code/, { selector: ".soma-answer" });
+    expect(JSON.parse(String(posts(fn)[0][1]?.body)).phone).toBe("0000000003");
+    await say("When is my appointment?");
+    expect(screen.getByText(/You have an appointment/, { selector: ".soma-answer" })).not.toHaveTextContent("MGF-AAAA-BBBB"); // kept on this device when it was booked: the day, date, time and hospital, not the code
+    await say("Book another appointment on 1 June at 9 am");
+    expect(await screen.findByText(/use your old number/, { selector: ".soma-answer" })).toHaveTextContent("0000000003");
+    await say("old number");
+    expect(await screen.findByText(/Shall I book this appointment/, { selector: ".soma-answer" })).toHaveTextContent("Phone: 0000000003");
+    vi.useRealTimers();
+  });
+
+  it("SOMA keeps the booking while answering another question", async () => {
+    vi.setSystemTime(new Date("2026-05-30T10:00:00"));
+    await open("/portal/dashboard", withHospital());
+    await ask("Book an appointment on 1 June");
+    await screen.findByText(/What time suits you/);
+    await say("What is a gene?");
+    expect(screen.getByText(/A gene is a section of DNA/)).toHaveTextContent("What time suits you");
+    await say("What did I tell you?");
+    expect(screen.getByText(/what you have told me so far/)).toHaveTextContent("2026-06-01");
+    await say("9 am");
+    expect(await screen.findByText(/What phone number/)).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+  it("SOMA asks which doctor when the hospital has several", async () => {
+    const two = [DOCTOR, "77777777-7777-4777-8777-777777777777"].map((doctor_id, i) => ({ doctor_id, name: ["Dr. Asha", "Dr. Rohan"][i], hours: [] }));
+    await open("/portal/dashboard", withHospital({ doctors: two }));
+    await ask("I want to book an appointment");
+    expect(await screen.findByText(/Which doctor would you like to see/)).toHaveTextContent("2. Dr. Rohan");
+  });
+
+  it("SOMA replies in Hindi to Hindi", async () => {
+    await open("/portal/dashboard", withHospital());
+    await ask("मुझे अपॉइंटमेंट बुक करना है");
+    expect(await screen.findByText(/आप किस तारीख को आना चाहेंगे/)).toBeInTheDocument();
+    await say("जीन क्या है?");
+    expect(screen.getByText(/जीन डीएनए का एक हिस्सा है/)).toBeInTheDocument();
+  });
+
+  it("SOMA shows the menu and the form only when asked", async () => {
+    await open("/portal/dashboard", withHospital());
+    await ask("hello");
+    expect(screen.queryByRole("button", { name: "Book appointment" })).toBeNull();
+    await say("show me the menu");
+    expect(screen.getByRole("button", { name: "Book appointment" })).toBeInTheDocument();
+    await say("show me the booking form");
+    expect(await screen.findByRole("radio", { name: "Dr. Asha" })).toBeInTheDocument();
+  });
+
+  it("SOMA lists the hospital's tests", async () => {
+    await open("/portal/dashboard", withHospital());
+    await ask("Which tests can I take?");
+    expect(await screen.findByText(/Second Panel/)).toBeInTheDocument();
+  });
+  it("SOMA explains a genetics word and warns that it can be wrong", async () => {
+    const fn = await open("/portal/dashboard");
+    await ask("What does heterozygous mean?");
+    expect(screen.getByText(/one of your two copies of a gene\. I might be wrong/)).toBeInTheDocument();
     expect(toModel(fn)).toHaveLength(0);
   });
 
-  it("SOMA answers when a named doctor is available and books only on confirmation", async () => {
-    const fn = await open("/portal/dashboard", withHospital());
-    await ask("When is Dr Asha available?");
-    expect(await screen.findByText("Monday 09:00 to 12:00")).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("radio", { name: /1 Jun 2026, 09:00/ }));
-    expect(screen.getByRole("textbox", { name: "Your name" })).toHaveValue("Test Person");
-    await userEvent.type(screen.getByRole("textbox", { name: "Phone number" }), "000 000 0001");
-    await userEvent.click(screen.getByRole("checkbox", { name: /Free consultation/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm booking" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Tick the box");
-    const posts = () => fn.mock.calls.filter(([url, init]) => url === "/booking/appointments" && init?.method === "POST");
-    expect(posts()).toHaveLength(0);
-    await userEvent.click(screen.getByRole("checkbox", { name: /Share these details/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm booking" }));
-    expect(await screen.findByText("MGF-AAAA-BBBB")).toBeInTheDocument();
-    expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({
-      listing_id: HOSPITAL, starts_at: "2026-06-01T09:00", name: "Test Person", phone: "000 000 0001", consent: true, doctor_id: DOCTOR, free_consultation: true,
-    });
-    expect(posts()[0][1]?.credentials).toBe("omit");
+  it("SOMA gives no medical advice", async () => {
+    await open("/portal/dashboard");
+    await ask("What medicine should I take?");
+    expect(screen.getByText(/I cannot advise you on that/)).toBeInTheDocument();
   });
 
-  it("SOMA says it has no doctor of an unknown name", async () => {
-    await open("/portal/dashboard", withHospital());
-    await ask("Is Dr Nobody free on Monday?");
-    expect(await screen.findByText("I cannot find a doctor of that name at your hospital.")).toBeInTheDocument();
-  });
-
-  it("SOMA lists the hospital's tests and offers a free consultation only where there is one", async () => {
-    await open("/portal/dashboard", withHospital());
-    await ask("I am confused which test to take");
-    expect(await screen.findByText("Second Panel")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Book a free consultation" })).toBeInTheDocument();
-  });
-
-  it("SOMA offers no free consultation where the hospital has none", async () => {
-    await open("/portal/dashboard", withHospital({ free_consultation: false }));
-    await ask("Which tests can I take?");
-    expect(await screen.findByText("Second Panel")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Book a free consultation" })).toBeNull();
-  });
-
-  it("a connected SOMA is asked once, with the question only, and its answer is shown", async () => {
-    const fn = await open("/portal/dashboard", {
-      ...signedIn(),
-      "GET /portal/soma/status": { body: { connected: true } },
-      "POST /portal/soma/ask": { body: { answer: "Your report has been released." } },
-    });
-    await screen.findByText(/answer questions about where your tests stand/);
-    await userEvent.click(screen.getByRole("button", { name: "Start a conversation" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "Where is my test?");
-    await userEvent.click(screen.getByRole("button", { name: "Ask SOMA" }));
-    expect(await screen.findByText("Your report has been released.")).toBeInTheDocument();
-    const sent = fn.mock.calls.filter(([url]) => url === "/portal/soma/ask");
-    expect(sent).toHaveLength(1);
-    expect(JSON.parse(String(sent[0][1]?.body))).toEqual({ question: "Where is my test?" });
-  });
-
-  it("says when SOMA could not answer, and keeps the question", async () => {
-    await open("/portal/dashboard", {
-      ...signedIn(),
-      "GET /portal/soma/status": { body: { connected: true } },
-      "POST /portal/soma/ask": { status: 503, body: { detail: "model_unavailable" } },
-    });
-    await screen.findByText(/answer questions about where your tests stand/);
-    await userEvent.click(screen.getByRole("button", { name: "Start a conversation" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "Hello there");
-    await userEvent.click(screen.getByRole("button", { name: "Ask SOMA" }));
-    expect(await screen.findByText(/SOMA could not answer just now/)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("Hello there");
+  it("SOMA says when it did not understand", async () => {
+    const fn = await open("/portal/dashboard");
+    await ask("Tell me a joke");
+    expect(await screen.findByText(/I didn't understand that/)).toBeInTheDocument();
+    // a question nothing else recognised is also offered to the model to answer; here there is none
+    expect(toModel(fn).map(([url]) => url)).toEqual(["/portal/soma/understand", "/portal/soma/explain"]); // there is no model here
   });
 
   it("moves focus to the content after navigating", async () => {

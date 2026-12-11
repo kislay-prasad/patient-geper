@@ -7,9 +7,13 @@ import { auth } from "../../services/auth";
 import type { OrganisationChoice } from "../../types/api";
 import { GeFilePencil } from "./GeFilePencil";
 import { GeneticBackdrop } from "./GeneticBackdrop";
+import { ProviderSignIn } from "./ProviderSignIn";
 import { useSession } from "./session";
+import { SignInCode, UNSENT_CODE } from "./SignInCode";
 
 export const REFUSED = "We couldn't sign you in. Check your email and password. After several failed attempts an account is locked for a while: wait before trying again, or contact your hospital.";
+
+export const PROVIDER_REFUSED = "We couldn't sign you in that way. It only works with the email address your hospital has for you. You can sign in with your password instead, or contact your hospital.";
 
 export function Login() {
   const { status, ended, refresh } = useSession();
@@ -21,6 +25,8 @@ export function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
+  // Google and Microsoft come back to this page with ?code=needed
+  const [codeStep, setCodeStep] = useState(() => new URLSearchParams(location.search).get("code") === "needed");
   const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { document.title = "Sign in · MY GE FILE"; }, []);
@@ -50,9 +56,10 @@ export function Login() {
     try {
       const result = await auth.login(email, password, choices ? orgId : undefined);
       if (result.kind === "choose") setChoices(result.organisations);
+      else if (result.kind === "code") { setPassword(""); setCodeStep(true); }
       else { setPassword(""); await refresh(); }
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? REFUSED : errorMessage(err));
+      setError(err instanceof ApiError && err.status === 401 ? REFUSED : err instanceof ApiError && err.detail === "code_not_sent" ? UNSENT_CODE : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -74,14 +81,18 @@ export function Login() {
           <Link to="/portal/login" aria-current="page" replace>Sign In</Link>
           <Link to="/hospitals">Create Account</Link>
         </nav>
-        <h1>Sign in to your account</h1>
-        {status === "loading" ? <Loading label="Checking your session" /> : (
+        <h1>{codeStep ? "Check your email" : "Sign in to your account"}</h1>
+        {status === "loading" ? <Loading label="Checking your session" /> : codeStep ? (
+          <SignInCode onSignedIn={refresh} onRestart={(message) => { setCodeStep(false); setChoices(null); setOrgId(""); setError(message); }} />
+        ) : (
           <form onSubmit={submit} noValidate>
             {ended === "expired" && <Notice tone="warn" title="Your session has expired">Please sign in again.</Notice>}
             {ended === "signed_out" && <Notice tone="success">You have signed out.</Notice>}
             {ended === "password_changed" && <Notice tone="success" title="Password changed">Sign in with your new password.</Notice>}
             {ended === "sign_out_unconfirmed" && <Notice tone="warn" title="We couldn't confirm you were signed out">Close this browser, especially if it is shared.</Notice>}
             {status === "error" && <Notice tone="warn">The service may be unavailable at the moment.</Notice>}
+            {!error && new URLSearchParams(location.search).get("sso") === "failed" && <Notice tone="danger">{PROVIDER_REFUSED}</Notice>}
+            {!error && new URLSearchParams(location.search).get("code") === "unsent" && <Notice tone="danger">{UNSENT_CODE}</Notice>}
             {error && <div ref={errorRef} tabIndex={-1}><Notice tone="danger">{error}</Notice></div>}
 
             <label htmlFor="email">Email address</label>
@@ -111,6 +122,7 @@ export function Login() {
             )}
 
             <button type="submit" className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Signing in…" : choices ? "Continue" : "Sign in"}</button>
+            <ProviderSignIn />
             <p className="create-account">New here? <Link to="/hospitals">Create account</Link></p>
           </form>
         )}

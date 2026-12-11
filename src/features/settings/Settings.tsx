@@ -4,8 +4,39 @@ import { Card, ConfirmDialog, Facts, Gate, PageHeader } from "../../components/c
 import { useLoad } from "../../hooks/useLoad";
 import { patient as patientApi } from "../../services/patient";
 import { formatDate } from "../../utils/format";
+import { askAgainWhoAnswers, chooseHeyVoice, setHeySoma, useHasPickedVoice, useHeySoma, useHeyVoice, useMicrophoneBlocked } from "../../utils/soma-settings";
 import { PasswordForm } from "../authentication/PasswordForm";
 import { useSession } from "../authentication/session";
+import { PhoneCard } from "./PhoneCard";
+
+function HeySoma() {
+  const on = useHeySoma();
+  const blocked = useMicrophoneBlocked();
+  const voice = useHeyVoice();
+  const picked = useHasPickedVoice();
+  return (
+    <Card title="Hey Soma">
+      {on ? (
+        <>
+          <p>“Hey Soma” is on. The microphone is in use whenever the portal is open.</p>
+          {blocked && <p role="alert">The microphone is blocked. Allow it in your browser, then turn “Hey Soma” on again from the SOMA bar.</p>}
+          <p><button type="button" className="btn" onClick={() => setHeySoma(false)}>Turn off “Hey Soma”</button></p>
+        </>
+      ) : (
+        <p className="muted">“Hey Soma” is off. To turn it on, click the SOMA bar at the top of the page.</p>
+      )}
+      <fieldset className="voice-choice">
+        <legend className="muted">Who answers you? (the voice assistant and the visual assistant)</legend>
+        {([["ved", "Male (Ved)"], ["ira", "Female (Ira)"]] as const).map(([value, label]) => (
+          <label key={value}><input type="radio" name="hey-voice" checked={voice === value} onChange={() => chooseHeyVoice(value)} />{label}</label>
+        ))}
+      </fieldset>
+      {picked
+        ? <p><button type="button" className="btn" onClick={askAgainWhoAnswers}>Ask me to choose again next time</button></p>
+        : <p className="muted">The visual assistant will ask you to choose, once.</p>}
+    </Card>
+  );
+}
 
 export function Settings() {
   const { signOut } = useSession();
@@ -24,12 +55,14 @@ export function Settings() {
           </Card>
         )}
       </Gate>
+      <PhoneCard />
       <Card title="Change password">
         <p className="muted">After changing your password you will be asked to sign in again.</p>
         <PasswordForm />
       </Card>
       </div>
       <div className="stack">
+      <HeySoma />
       <Card title="This session">
         <p>You are signed in on this device. The session ends by itself after a period without activity.</p>
         <button type="button" className="btn" onClick={() => setConfirming(true)}>Sign out of this device</button>

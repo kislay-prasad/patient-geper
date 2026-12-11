@@ -12,7 +12,6 @@ import type { Report, ReportVersion, Test } from "../../types/api";
 import { firstName, formatDate, shortRef } from "../../utils/format";
 import { buildTimeline, isStanding, lastUpdate, matchesFilter, newestFirst, recordNotices, reportStatus, sortTests, standing, testName, testStatus, type NoticeKind, type RecordNotice } from "../../utils/model";
 import { useSession } from "../authentication/session";
-import { Soma } from "./Soma";
 
 const KIND: Record<NoticeKind, [IconName, string]> = {
   qc: ["alert", "Action needed"],
@@ -25,7 +24,7 @@ const QUICK: Array<[string, string, string, IconName]> = [
   ["/portal/tests", "My Tests", "Track your genetic tests and orders", "dna"],
   ["/portal/reports", "Reports Archive", "Every report released to you", "layers"],
   ["/portal/timeline", "Genetic Timeline", "Your testing journey over time", "route"],
-  ["/portal/trends", "Health Insights", "Measurements over time, when available", "heart"],
+  ["/portal/trends", "Health Insights", "Where your tests and reports stand", "heart"],
 ];
 
 /** Every notice is listed; none is collapsed or hidden behind a control. */
@@ -146,7 +145,6 @@ function Records({ tests, reportList, versions }: { tests: Test[]; reportList: R
         <Experiment active={active} reportList={reportList} />
       </div>
       <div className="lab-side">
-        <Soma />
         <RecentReports current={current} tests={tests} versions={versions} />
         <section className="panel" aria-labelledby="activity-title">
           <div className="panel-head">
@@ -186,14 +184,11 @@ export function Dashboard() {
       <Gate load={load}>
         {([tests, reportList, versions]) =>
           !tests.length && !reportList.length ? (
-            <>
-              <div className="lab-main">
-                <Empty title="No tests yet" icon="test">
-                  <p>Your testing information will appear here once your hospital creates a test order for you.</p>
-                </Empty>
-              </div>
-              <div className="lab-side"><Soma /></div>
-            </>
+            <div className="lab-main">
+              <Empty title="No tests yet" icon="test">
+                <p>Your testing information will appear here once your hospital creates a test order for you.</p>
+              </Empty>
+            </div>
           ) : <Records tests={tests} reportList={reportList} versions={versions} />}
       </Gate>
       <nav className="quick" aria-label="Quick access">

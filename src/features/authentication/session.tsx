@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { forgetAppointments, forgetPhone } from "../../utils/soma-settings";
 import { ApiError, onSessionEvent } from "../../services/api-client";
 import { auth } from "../../services/auth";
 import { patient as patientApi } from "../../services/patient";
@@ -47,6 +48,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    forgetPhone(); // the next person at this computer must not be offered it
+    forgetAppointments(); // nor see this patient's appointments
     let reason: EndReason = "signed_out";
     try {
       await auth.logout();

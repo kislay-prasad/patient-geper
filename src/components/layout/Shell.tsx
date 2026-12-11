@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../../features/authentication/session";
+import { Soma } from "../../features/dashboard/Soma";
 import { ErrorBoundary } from "../common/ErrorBoundary";
 import { Icon, type IconName } from "../common/Icon";
 import { ConfirmDialog } from "../common/ui";
 import { Bell, NoticesProvider, ProfileMenu } from "./TopActions";
+import { ThemeLamp } from "./ThemeLamp";
 import { Wordmark } from "./Wordmark";
 
 const NAV: Array<[string, Array<[string, string, IconName]>]> = [
@@ -55,6 +57,7 @@ export function Shell() {
       <header className="topbar">
         <Link to="/portal/dashboard" className="brand"><Wordmark /></Link>
         <div className="topbar-end">
+          <ThemeLamp />
           <Bell />
           {patient && <ProfileMenu name={patient.name} onSignOut={() => setConfirming(true)} />}
           <button ref={toggle} type="button" className="btn btn-small menu-button" aria-expanded={menu} aria-controls="nav" onClick={() => setMenu(!menu)}>
@@ -81,6 +84,7 @@ export function Shell() {
         </div>
       </nav>
       <main id="main" ref={main} tabIndex={-1} className="content">
+        <Soma />
         {/* keyed by address, so moving to another page leaves a failed one behind */}
         <ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>
       </main>
