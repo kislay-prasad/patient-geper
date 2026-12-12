@@ -615,8 +615,10 @@ describe("pages", () => {
     it("SOMA asks which one, by test and date, and reads only the one picked", async () => {
       const fn = await open("/portal/dashboard", routes());
       await ask("get me summary of this report");
-      const question = await screen.findByText(/You have 2 reports\. Which one would you like\?/);
-      expect(question).toHaveTextContent("1. Hearing Loss Panel, released 2 Apr 2026. 2. Synthetic Panel, released 20 Mar 2026.");
+      await screen.findByText(/You have 2 reports\. Which one would you like\?/);
+      // the reports are listed on the screen, newest first, so nobody has to remember them
+      const list = screen.getByRole("list", { name: "Your reports" });
+      expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["1Hearing Loss PanelReleased 2 Apr 2026", "2Synthetic PanelReleased 20 Mar 2026"]);
       expect(summaryReads(fn)).toHaveLength(0);
       await say("the hearing one");
       expect(await screen.findByText(/This is about your Hearing Loss Panel report, released 2 Apr 2026\./)).toBeInTheDocument();
@@ -624,6 +626,15 @@ describe("pages", () => {
       await say("yes");
       await screen.findByText(/Do you want the full details\?/);
       expect(summaryReads(fn).map(([url]) => String(url))).toEqual([expect.stringContaining(REPORT_3)]);
+    });
+
+    it("a report can be picked by tapping it in the list", async () => {
+      const fn = await open("/portal/dashboard", routes());
+      await ask("Explain my report");
+      await userEvent.click(within(await screen.findByRole("list", { name: "Your reports" })).getByRole("button", { name: /Synthetic Panel/ }));
+      expect(await screen.findByText(/This is about your Synthetic Panel report, released 20 Mar 2026\./)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Your reports" })).toBeNull();
+      expect(summaryReads(fn)).toHaveLength(0);
     });
 
     it("SOMA asks again when the answer does not pick one", async () => {

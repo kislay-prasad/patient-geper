@@ -18,7 +18,7 @@ interface Props {
   showing: boolean;
   /** The page is darkened while the patient is talking with it, not once it has taken them somewhere. */
   dim: boolean;
-  /** An appointment is half made: they get longer to answer. */
+  /** An appointment is half made, or SOMA has asked a question ("Shall I?"): they get longer to answer. */
   booking?: boolean;
   /** They have said something. Until then nothing moves but the opening animation and the logo itself. */
   engaged?: boolean;

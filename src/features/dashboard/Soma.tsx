@@ -9,7 +9,7 @@ import { getTests } from "../../services/tests";
 import type { Character } from "../../services/soma-voice";
 import { answersBooking, continueBooking, startBooking, summary, wantsAnyDoctor, type Clinic, type Draft, type Turn } from "../../utils/soma-booking";
 import type { ReportSummary, Test } from "../../types/api";
-import { askWhich, choiceLabel, namesReport, pickReport, type ReportChoice } from "../../utils/soma-pick-report";
+import { askWhich, choiceLabel, namesReport, pickReport, releasedOn, type ReportChoice } from "../../utils/soma-pick-report";
 import { isStanding, newestFirst, reportStatus, sortTests, testName, testStatus } from "../../utils/model";
 import { formatDate, shortRef } from "../../utils/format";
 import { comfortLine, isUnwell, unwellLine, betterLine, COMFORT_TURNS, feelsBetter, helpNumbers, stillTalking, humanHelp, isDistressed, keepGoingLine, selfHarmLine, startLine, talksOfSelfHarm } from "../../utils/soma-comfort";
@@ -45,7 +45,7 @@ import { SomaStage } from "./SomaStage";
 import { SomaSummary } from "./SomaSummary";
 import { loadHospital } from "./useHospital";
 
-type View = { show: "reports" | "tests" | "booking"; question: string; turn: number; orderId?: string } | { show: "summary"; summary: ReportSummary; name: string; turn: number } | { show: "contact"; contact: Contact; wanted: Wanted; turn: number } | null;
+type View = { show: "reports" | "tests" | "booking"; question: string; turn: number; orderId?: string } | { show: "summary"; summary: ReportSummary; name: string; turn: number } | { show: "pick"; choices: ReportChoice[]; turn: number } | { show: "contact"; contact: Contact; wanted: Wanted; turn: number } | null;
 const NAMES = { ved: "Ved", ira: "Ira" } as const;
 const SUGGESTIONS = ["What does my report say?", "Show my reports", "Book an appointment", "Which tests can I take?"];
 const MARK = `${import.meta.env.BASE_URL}brand/soma-mark.svg`;
@@ -305,7 +305,9 @@ export function Soma() {
     if (choices.length === 1) { confirmReport(choices[0]!); return; }
     offered.current = { pick: choices };
     const [question, lines] = askWhich(choices, lang.current);
-    say(question, lines.join("\n"), lines);
+    // the list is on the screen too: nobody should have to remember which tests they had
+    say(question, undefined, lines);
+    setView({ show: "pick", choices, turn: ++turn.current });
     setMood("waiting");
   };
 
@@ -468,7 +470,8 @@ export function Soma() {
       if (["other", "meaning", "reports", "advice", "repeat"].includes(intent)) {
         offered.current = asked;
         const [, lines] = askWhich(asked.pick, lang.current);
-        say(lang.current === "hi" ? "माफ़ कीजिए, कौन-सी रिपोर्ट? उसका नंबर, टेस्ट का नाम या तारीख़ बताइए।" : "Sorry, which report? Say its number, its test's name or its date.", lines.join("\n"), lines);
+        say(lang.current === "hi" ? "माफ़ कीजिए, कौन-सी रिपोर्ट? उसका नंबर, टेस्ट का नाम या तारीख़ बताइए।" : "Sorry, which report? Say its number, its test's name or its date.", undefined, lines);
+        setView({ show: "pick", choices: asked.pick, turn: ++turn.current });
         return;
       }
     }
@@ -727,7 +730,7 @@ export function Soma() {
   /** Buttons for the likely replies, so the chat can be tapped through: [what is written on it, what it says]. */
   const replies = (): Array<[string, string]> => {
     const d = draft.current;
-    if (offered.current && "pick" in offered.current) return offered.current.pick.map((c, n): [string, string] => [choiceLabel(c), String(n + 1)]);
+    if (offered.current && "pick" in offered.current) return []; // the list of reports is on the screen, each one a button
     if (offered.current) return [["Yes", "yes"], ["No", "no"]];
     if (d?.step === "doctor") return [...(clinic.current?.doctors ?? []).map((doctor): [string, string] => [doctor.name, doctor.name]), ["Anyone free", "anyone"]];
     if (d?.step === "time" && d.offered) {
@@ -757,6 +760,18 @@ export function Soma() {
       {view && (
         <div className="soma-panel" key={view.turn}>
           {view.show === "summary" ? <SomaSummary summary={view.summary} name={view.name} />
+            : view.show === "pick" ? (
+              <ol className="soma-pick" aria-label="Your reports">
+                {view.choices.map((c, n) => (
+                  <li key={c.reportId}>
+                    <button type="button" onClick={() => send(String(n + 1), choiceLabel(c))}>
+                      <span className="soma-pick-n" aria-hidden="true">{n + 1}</span>
+                      <span><strong>{c.name}</strong><br />Released {releasedOn(c.released)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )
             : view.show === "contact" ? <SomaContact contact={view.contact} wanted={view.wanted} />
             : view.show === "reports" ? <SomaReports orderId={view.orderId} />
             : <SomaServices show={view.show} question={view.question} free={false} onBook={() => show("booking")} />}
@@ -803,7 +818,7 @@ export function Soma() {
       )}
       {mode === "hologram" && (
         <SomaHologram character={hologramVoice} answer={answer} thinking={thinking || hearing} panel={panel} showing={menu || view !== null} dim={dim}
-          booking={draft.current !== null} engaged={asked !== ""} userTalking={userTalking} mood={mood} interrupted={interrupted}
+          booking={draft.current !== null || offered.current !== null} engaged={asked !== ""} userTalking={userTalking} mood={mood} interrupted={interrupted}
           onSpeaking={(text, seconds) => { quietRoom.current = { text, until: performance.now() + seconds * 1000 + 600 }; }} onClose={close} />
       )}
       {suggesting && mode === null && !question && (
