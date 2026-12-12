@@ -160,10 +160,36 @@ def main():
         conn.commit()
         return patient_id, login_id
 
+    summaries_supported = hasattr(dao, "seal_patient_summary")
+
+    def results(org, out):
+        """Synthetic per-layer result documents for the run, which the sealed summary (option B1) is built from."""
+        from clinical.tests.test_genomic_result_storage import _layer_document
+        from shared import genomic_result as gr
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT v.sequencing_run_id FROM interpretations i JOIN vcfs v ON v.org_id = i.org_id AND v.id = i.vcf_id "
+                "WHERE i.org_id = %s AND i.id = %s",
+                (org["org_id"], out["interpretation_id"]),
+            )
+            run_id = cur.fetchone()[0]
+        sample = str(out["sample_id"])
+        docs = [
+            _layer_document("small_variant", sample),
+            _layer_document("copy_number_variant", sample),
+            gr.not_tested_document("rna", sample_id=sample, run_id="geper-run-1", reason="not ordered",
+                                   validation_status={"implementation_state": gr.PARTIALLY_IMPLEMENTED, "validation_state": gr.TECHNICALLY_TESTED}),
+        ]
+        dao.record_genomic_result_documents(dao._create_system_session(org["org_id"]), run_id, docs)
+        conn.commit()
+
     def run(tag, patient_id, test_name, upto):
         org = dict(orgs[tag], test_id=catalogue(orgs[tag]["org_id"], test_name))
         out = helpers._pipeline(dao, org, patient_id, vcf, upto, tag="synthetic")
         conn.commit()
+        if upto == "released" and summaries_supported:
+            results(org, out)
         # the second approver is created once per organisation and reused
         if "approver" in org:
             orgs[tag]["approver"] = org["approver"]
@@ -194,6 +220,11 @@ def main():
     def patient_report(org, report_id):
         """Wording written by one synthetic Approver and approved by another, then the report prepared and approved."""
         if not reports_supported:
+            # GEPER master: the sealed plain-language summary (option B1) instead, sealed by the Approver who signed the report.
+            # It is shown only when stack.sh switches CLINICAL_PATIENT_SUMMARY_ENABLED on, for this development stack only.
+            if summaries_supported:
+                dao.seal_patient_summary(org["approver"], report_id)
+                conn.commit()
             return
         if org["org_id"] not in templated:
             for section, body in drafts.items():

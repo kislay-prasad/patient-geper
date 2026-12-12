@@ -49,7 +49,7 @@ start_api() {
     -v "$(hostpath "$HERE"):/devbackend:ro" -v "$(hostpath "$STATE"):/state:ro" -e GEPER_DEV_SEED=disposable \
     -e CLINICAL_WEB_DSN="postgresql://clinical_web:$ROLE_PASSWORD@db:5432/clinical" \
     -e CLINICAL_AUTH_DSN="postgresql://clinical_auth:$ROLE_PASSWORD@db:5432/clinical" \
-    -e CLINICAL_LOGIN_MAX_ATTEMPTS_PER_WINDOW="${1:-500}"     -e CLINICAL_DEPLOYMENT_ENVIRONMENT=development -e CLINICAL_PATIENT_REPORT_ALLOW_SYNTHETIC_DATA=1 -e CLINICAL_DB_TLS=off \
+    -e CLINICAL_LOGIN_MAX_ATTEMPTS_PER_WINDOW="${1:-500}"     -e CLINICAL_DEPLOYMENT_ENVIRONMENT=development -e CLINICAL_PATIENT_REPORT_ALLOW_SYNTHETIC_DATA=1 -e CLINICAL_DB_TLS=off -e CLINICAL_PATIENT_SUMMARY_ENABLED=1 \
     "$IMAGE" python /devbackend/api.py >/dev/null
   for _ in $(seq 1 60); do
     curl -fsS -o /dev/null "http://127.0.0.1:$PORT/healthz" 2>/dev/null && { echo "API ready on http://127.0.0.1:$PORT"; return; }

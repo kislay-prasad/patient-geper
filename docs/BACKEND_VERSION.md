@@ -6,8 +6,11 @@ This portal talks to the GEPER backend only through its web address. It does not
 |---|---|---|---|
 | `patient-portal-only` | `kislay-prasad/GEPER` | `master` (GEPER pull requests 105 and 109) | up to `0045_record_provenance` |
 
-Not on `master` yet: patient-facing report summaries (old migration 0026). The development seed skips them when the
-backend has no report templates. Branch `patient-portal-backend` (migrations up to 0030) is kept as a backup.
+Report summaries: the portal shows master's sealed plain-language summary (option B1, migration 0040): fixed sentences,
+no gene names, sealed by the Approver who signed the report. The backend serves it only when
+`CLINICAL_PATIENT_SUMMARY_ENABLED` is on. It is OFF by default, and switching it on for real patients is a clinical and
+legal decision. `scripts/dev-backend/stack.sh` turns it on for the local test stack only, and the seed seals summaries
+for the made-up reports. The old template-based patient report (migration 0026) was not ported. Branch `patient-portal-backend` (migrations up to 0030) is kept as a backup.
 
 What the portal uses from the backend:
 
