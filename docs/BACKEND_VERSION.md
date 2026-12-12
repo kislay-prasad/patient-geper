@@ -4,7 +4,10 @@ This portal talks to the GEPER backend only through its web address. It does not
 
 | Portal | Backend repo | Backend branch | Needs migrations |
 |---|---|---|---|
-| `soma-assistant-step1` | `kislay-prasad/GEPER` | `patient-portal-backend` | up to `0030_patient_login_phone` |
+| `patient-portal-only` | `kislay-prasad/GEPER` | `master` (GEPER pull requests 105 and 109) | up to `0045_record_provenance` |
+
+Not on `master` yet: patient-facing report summaries (old migration 0026). The development seed skips them when the
+backend has no report templates. Branch `patient-portal-backend` (migrations up to 0030) is kept as a backup.
 
 What the portal uses from the backend:
 
