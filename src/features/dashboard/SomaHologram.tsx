@@ -18,7 +18,7 @@ interface Props {
   showing: boolean;
   /** The page is darkened while the patient is talking with it, not once it has taken them somewhere. */
   dim: boolean;
-  /** An appointment is half made: they get longer to answer. */
+  /** An appointment is half made, or SOMA has asked a question ("Shall I?"): they get longer to answer. */
   booking?: boolean;
   /** They have said something. Until then nothing moves but the opening animation and the logo itself. */
   engaged?: boolean;
@@ -36,6 +36,9 @@ interface Props {
 export function SomaHologram({ character, answer, thinking, panel, showing, dim, booking, engaged, userTalking, mood = "waiting", interrupted, onSpeaking, onClose }: Props) {
   const [talking, setTalking] = useState(false);
   const [sleepy, setSleepy] = useState(false);
+  // from the first word of an answer to its last, including the waits while the next sentence's voice is being made:
+  // it must not doze off or leave in the middle of saying something
+  const [voicing, setVoicing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [intro, setIntro] = useState(true); // the gene's letters rain into place when it appears, then only the logo's own animation
   const hush = useRef<() => void>();
@@ -51,7 +54,7 @@ export function SomaHologram({ character, answer, thinking, panel, showing, dim,
     if (!answer.say) return;
     let gone = false;
     let playing: AudioBufferSourceNode | null = null;
-    hush.current = () => { gone = true; playing?.stop(); setTalking(false); onSpeaking("", 0); };
+    hush.current = () => { gone = true; playing?.stop(); setTalking(false); setVoicing(false); onSpeaking("", 0); };
     const sayAll = async () => {
       const all = [answer.say, ...(answer.read ?? [])];
       const voices = madeAhead(all, async (s) => (await recordingOf(character, s)) ?? (await voiceFor(s, character)), () => gone);
@@ -72,21 +75,22 @@ export function SomaHologram({ character, answer, thinking, panel, showing, dim,
         if (!gone) setTalking(false);
       }
     };
-    sayAll().catch(() => setTalking(false));
-    return () => { gone = true; playing?.stop(); setTalking(false); onSpeaking("", 0); };
+    setVoicing(true);
+    sayAll().catch(() => setTalking(false)).finally(() => { if (!gone) setVoicing(false); });
+    return () => { gone = true; playing?.stop(); setTalking(false); setVoicing(false); onSpeaking("", 0); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer.turn, character]);
 
   useEffect(() => {
     setSleepy(false);
-    if (thinking || talking || showing || userTalking) return;
+    if (thinking || talking || voicing || showing || userTalking) return;
     // a list to read and choose from gets longer, and so does a booking they are in the middle of
     const stays = booking ? IDLE_MS * 4 : unsaid ? IDLE_MS * 3 : IDLE_MS;
     const doze = setTimeout(() => setSleepy(true), stays - SLEEPY_MS);
     const leave = setTimeout(onClose, stays);
     return () => { clearTimeout(doze); clearTimeout(leave); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thinking, talking, showing, userTalking, booking, answer.turn]);
+  }, [thinking, talking, voicing, showing, userTalking, booking, answer.turn]);
 
   // the ball can be picked up and put anywhere
   useDraggable(box, (t) => !!t.closest(".soma-holo-ball"));

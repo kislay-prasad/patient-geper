@@ -8,7 +8,8 @@ import { reports as reportsApi } from "../../services/reports";
 import { getTests } from "../../services/tests";
 import type { Character } from "../../services/soma-voice";
 import { answersBooking, continueBooking, startBooking, summary, wantsAnyDoctor, type Clinic, type Draft, type Turn } from "../../utils/soma-booking";
-import type { ReportSummary } from "../../types/api";
+import type { ReportSummary, Test } from "../../types/api";
+import { askWhich, choiceLabel, namesReport, pickReport, releasedOn, type ReportChoice } from "../../utils/soma-pick-report";
 import { isStanding, newestFirst, reportStatus, sortTests, testName, testStatus } from "../../utils/model";
 import { formatDate, shortRef } from "../../utils/format";
 import { comfortLine, isUnwell, unwellLine, betterLine, COMFORT_TURNS, feelsBetter, helpNumbers, stillTalking, humanHelp, isDistressed, keepGoingLine, selfHarmLine, startLine, talksOfSelfHarm } from "../../utils/soma-comfort";
@@ -44,7 +45,7 @@ import { SomaStage } from "./SomaStage";
 import { SomaSummary } from "./SomaSummary";
 import { loadHospital } from "./useHospital";
 
-type View = { show: "reports" | "tests" | "booking"; question: string; turn: number; orderId?: string } | { show: "summary"; summary: ReportSummary; turn: number } | { show: "contact"; contact: Contact; wanted: Wanted; turn: number } | null;
+type View = { show: "reports" | "tests" | "booking"; question: string; turn: number; orderId?: string } | { show: "summary"; summary: ReportSummary; name: string; turn: number } | { show: "pick"; choices: ReportChoice[]; turn: number } | { show: "contact"; contact: Contact; wanted: Wanted; turn: number } | null;
 const NAMES = { ved: "Ved", ira: "Ira" } as const;
 const SUGGESTIONS = ["What does my report say?", "Show my reports", "Book an appointment", "Which tests can I take?"];
 const MARK = `${import.meta.env.BASE_URL}brand/soma-mark.svg`;
@@ -119,7 +120,8 @@ export function Soma() {
   const clinic = useRef<Clinic | null>(null);
   const newest = useRef(0); // an answer that arrives after a newer question is dropped
   // what SOMA has just asked: to go through a report's summary, to give all the details after the short one, or to book
-  const offered = useRef<{ reportId: string } | { details: ReportSummary } | { booking: true } | null>(null);
+  // a report is always named before its summary is read, and with several the patient first picks one
+  const offered = useRef<{ choice: ReportChoice } | { details: ReportSummary; choice: ReportChoice } | { pick: ReportChoice[] } | { booking: true } | null>(null);
   // what SOMA remembers while the page is open, even after closing the assistant
   const memory = useRef<{ phone?: string; booked?: string }>({});
 
@@ -283,24 +285,45 @@ export function Soma() {
     setMood("calm");
   };
 
-  /** Asks before saying anything about a result: the patient may not be alone. */
+  /**
+   * Asks before saying anything about a result: the patient may not be alone. A patient may have several reports, so
+   * SOMA never picks one for them: it names the only one, or asks which one by its test and release date.
+   */
   const offerSummary = async (mine: number) => {
     setThinking(true);
-    const found = await Promise.all([reportsApi.getAll(), reportsApi.getVersions()]).catch(() => null);
+    const found = await Promise.all([reportsApi.getAll(), reportsApi.getVersions(), getTests().catch((): Test[] => [])]).catch(() => null);
     if (mine !== newest.current) return;
     if (!found) { tell("summaryFailed", stillBooking()); return; }
-    const [all, versions] = found;
-    const latest = newestFirst(all.filter((r) => isStanding(r) && ["released", "amended"].includes(reportStatus(r, versions.find((v) => v.report_id === r.report_id)).key)))[0];
-    if (!latest) { tell("noSummary", stillBooking()); show("reports"); return; }
-    offered.current = { reportId: latest.report_id };
-    tell("askSummary");
+    const [all, versions, tests] = found;
+    const ready = newestFirst(all.filter((r) => isStanding(r) && ["released", "amended"].includes(reportStatus(r, versions.find((v) => v.report_id === r.report_id)).key)));
+    const choices = ready.flatMap((r): ReportChoice[] => {
+      if (!isStanding(r)) return [];
+      const test = tests.find((t) => t.order_id === r.order_id);
+      return [{ reportId: r.report_id, released: r.released_at, name: test ? testName(test) : "genetic test" }];
+    });
+    if (!choices.length) { tell("noSummary", stillBooking()); show("reports"); return; }
+    if (choices.length === 1) { confirmReport(choices[0]!); return; }
+    offered.current = { pick: choices };
+    const [question, lines] = askWhich(choices, lang.current);
+    // the list is on the screen too: nobody should have to remember which tests they had
+    say(question, undefined, lines);
+    setView({ show: "pick", choices, turn: ++turn.current });
+    setMood("waiting");
   };
 
-  const giveSummary = async (reportId: string, mine: number) => {
+  /** "This is about your Hereditary Cancer Panel report, released 12 Dec 2026." Then: shall I? */
+  const confirmReport = (choice: ReportChoice) => {
+    offered.current = { choice };
+    const ask = line("askSummary", lang.current, female());
+    say(namesReport(choice, lang.current), ask, [ask]);
+    setMood(faceFor("askSummary"));
+  };
+
+  const giveSummary = async (choice: ReportChoice, mine: number) => {
     setThinking(true);
     let summary: ReportSummary;
     try {
-      summary = await reportsApi.getSummary(reportId);
+      summary = await reportsApi.getSummary(choice.reportId);
     } catch (e) {
       if (mine !== newest.current) return;
       tell(e instanceof ApiError && [404, 410].includes(e.status) ? "noSummary" : "summaryFailed", stillBooking());
@@ -310,15 +333,15 @@ export function Soma() {
     if (mine !== newest.current) return;
     const report = toShort(summary);
     const question = line("askDetails", lang.current, female()); // a recorded line, so it stays by itself
-    offered.current = { details: summary };
-    say(line("hereSummary", lang.current, female()), [...report, question].join("\n"), [...inPassages(report), question]);
+    offered.current = { details: summary, choice };
+    say(line("hereSummary", lang.current, female()), [...report, question].join("\n"), [...report, question]); // each sentence by itself: it is recorded ahead
     setMood("report");
   };
 
-  const giveDetails = (summary: ReportSummary) => {
-    setView({ show: "summary", summary, turn: ++turn.current });
+  const giveDetails = (summary: ReportSummary, choice: ReportChoice) => {
+    setView({ show: "summary", summary, name: choiceLabel(choice), turn: ++turn.current });
     const all = toRead(summary);
-    say(line("hereSummary", lang.current, female()), stillBooking(), [...inPassages(all.slice(0, -1)), all[all.length - 1]!]);
+    say(line("hereSummary", lang.current, female()), stillBooking(), all); // each sentence by itself: it is recorded ahead
     setMood("report");
   };
 
@@ -439,6 +462,19 @@ export function Soma() {
     const intent = intentOf(text);
     const asked = offered.current;
     offered.current = null;
+    // "which report?": answered with its number, its test's name or its date. Asked again until it is clear
+    if (asked && "pick" in asked && intent !== "emergency") {
+      const picked = pickReport(text, asked.pick);
+      if (picked) { confirmReport(picked); return; }
+      if (yesOrNo(text) === "no" || intent === "thanks") { tell("summaryDeclined", stillBooking()); show("reports"); return; }
+      if (["other", "meaning", "reports", "advice", "repeat"].includes(intent)) {
+        offered.current = asked;
+        const [, lines] = askWhich(asked.pick, lang.current);
+        say(lang.current === "hi" ? "माफ़ कीजिए, कौन-सी रिपोर्ट? उसका नंबर, टेस्ट का नाम या तारीख़ बताइए।" : "Sorry, which report? Say its number, its test's name or its date.", undefined, lines);
+        setView({ show: "pick", choices: asked.pick, turn: ++turn.current });
+        return;
+      }
+    }
     // "my reports are not bad": a feeling shared, not a request to open them
     if (intent === "reports" && /^\W*(my )?(reports?|results?|tests?)( (are|is))? (not bad|fine|good|ok|okay)\W*$/i.test(text)) { tell("glad"); return; }
     if (intent === "emergency") {
@@ -502,7 +538,7 @@ export function Soma() {
       const reply = yesOrNo(text);
       if (reply === "yes") { void book("book an appointment", false, mine); return; }
       if (reply === "no" || /\bno,? thank/i.test(text)) { tell("cancelled"); return; }
-    } else if (asked && ["other", "thanks", "meaning"].includes(intent)) {
+    } else if (asked && !("pick" in asked) && ["other", "thanks", "meaning"].includes(intent)) {
       const reply = yesOrNo(text);
       if (reply === "no" || intent === "thanks" && /\bno\b|नहीं/i.test(text)) {
         const ended = "details" in asked;
@@ -512,7 +548,7 @@ export function Soma() {
       }
       // "show me" or "tell me more" means the report. "show me something else" does not
       if (reply === "yes" || (/\b(read|show|tell|full|details|more)\b|पढ़|सुना|बता|दिखा|पूरी/i.test(text) && (text.trim().split(/\s+/).length <= 3 || mentionsReport(text)))) {
-        if ("details" in asked) giveDetails(asked.details); else safely(giveSummary(asked.reportId, mine), mine);
+        if ("details" in asked) giveDetails(asked.details, asked.choice); else safely(giveSummary(asked.choice, mine), mine);
         return;
       }
     }
@@ -573,8 +609,7 @@ export function Soma() {
       const status = testStatus(test);
       tell("notReady", [`${testName(test)}: ${status.label}.`, status.key === "report_released" ? "" : status.description, stillBooking()].filter(Boolean).join("\n"));
     } else if (intent === "meaning") {
-      offered.current = { reportId: report.report_id };
-      tell("askSummary", testName(test));
+      confirmReport({ reportId: report.report_id, released: report.released_at, name: testName(test) });
     } else {
       tell("report", stillBooking());
       if (WANTS_FILE.test(text)) setMood("download");
@@ -695,6 +730,7 @@ export function Soma() {
   /** Buttons for the likely replies, so the chat can be tapped through: [what is written on it, what it says]. */
   const replies = (): Array<[string, string]> => {
     const d = draft.current;
+    if (offered.current && "pick" in offered.current) return []; // the list of reports is on the screen, each one a button
     if (offered.current) return [["Yes", "yes"], ["No", "no"]];
     if (d?.step === "doctor") return [...(clinic.current?.doctors ?? []).map((doctor): [string, string] => [doctor.name, doctor.name]), ["Anyone free", "anyone"]];
     if (d?.step === "time" && d.offered) {
@@ -723,7 +759,19 @@ export function Soma() {
       )}
       {view && (
         <div className="soma-panel" key={view.turn}>
-          {view.show === "summary" ? <SomaSummary summary={view.summary} />
+          {view.show === "summary" ? <SomaSummary summary={view.summary} name={view.name} />
+            : view.show === "pick" ? (
+              <ol className="soma-pick" aria-label="Your reports">
+                {view.choices.map((c, n) => (
+                  <li key={c.reportId}>
+                    <button type="button" onClick={() => send(String(n + 1), choiceLabel(c))}>
+                      <span className="soma-pick-n" aria-hidden="true">{n + 1}</span>
+                      <span><strong>{c.name}</strong><br />Released {releasedOn(c.released)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )
             : view.show === "contact" ? <SomaContact contact={view.contact} wanted={view.wanted} />
             : view.show === "reports" ? <SomaReports orderId={view.orderId} />
             : <SomaServices show={view.show} question={view.question} free={false} onBook={() => show("booking")} />}
@@ -770,7 +818,7 @@ export function Soma() {
       )}
       {mode === "hologram" && (
         <SomaHologram character={hologramVoice} answer={answer} thinking={thinking || hearing} panel={panel} showing={menu || view !== null} dim={dim}
-          booking={draft.current !== null} engaged={asked !== ""} userTalking={userTalking} mood={mood} interrupted={interrupted}
+          booking={draft.current !== null || offered.current !== null} engaged={asked !== ""} userTalking={userTalking} mood={mood} interrupted={interrupted}
           onSpeaking={(text, seconds) => { quietRoom.current = { text, until: performance.now() + seconds * 1000 + 600 }; }} onClose={close} />
       )}
       {suggesting && mode === null && !question && (
