@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { REFUSED } from "../../src/features/authentication/Login";
-import { account, calls, ORDER_ID, patient, renderAt, REPORT_1, REPORT_2, report1, serve, signedIn, type Routes } from "./fixtures";
+import { account, calls, detail, order, ORDER_ID, patient, renderAt, REPORT_1, REPORT_2, report1, report2, serve, signedIn, versions, type Routes } from "./fixtures";
 
 const where = () => screen.getByTestId("where").textContent;
 const heading = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
@@ -587,6 +587,57 @@ describe("pages", () => {
     await say("yes please");
     expect(await screen.findByText(/has not approved a summary/)).toBeInTheDocument();
   });
+
+  it("SOMA names the report before going through it", async () => {
+    await open("/portal/dashboard", { ...signedIn(), [`GET /portal/me/reports/${REPORT_2}/summary`]: { body: approved } });
+    await ask("What does my report say?");
+    expect(await screen.findByText(/This is about your Synthetic Panel report, released 20 Mar 2026\./)).toBeInTheDocument();
+  });
+
+  describe("with several reports", () => {
+    const HEARING_ORDER = "55555555-5555-4555-8555-555555555555";
+    const REPORT_3 = "66666666-6666-4666-8666-666666666666";
+    const report3 = { report_id: REPORT_3, order_id: HEARING_ORDER, released_at: "2026-04-02T09:00:00Z", is_retracted: false };
+    const routes = (): Routes => {
+      const base = signedIn();
+      return {
+        ...base,
+        "GET /portal/me/tests": { body: [order, { ...order, order_id: HEARING_ORDER }] },
+        "GET /portal/me/test-details": { body: [detail, { ...detail, order_id: HEARING_ORDER, test_name: "Hearing Loss Panel" }] },
+        "GET /portal/me/reports": { body: [report1, report2, report3] },
+        "GET /portal/me/trends": { body: [...versions, { ...report3, amends_report_id: null, superseded_by_report_id: null }] },
+        [`GET /portal/me/reports/${REPORT_3}`]: { body: report3 },
+        [`GET /portal/me/reports/${REPORT_2}/summary`]: { body: approved },
+        [`GET /portal/me/reports/${REPORT_3}/summary`]: { body: { ...approved, report_id: REPORT_3 } },
+      };
+    };
+
+    it("SOMA asks which one, by test and date, and reads only the one picked", async () => {
+      const fn = await open("/portal/dashboard", routes());
+      await ask("get me summary of this report");
+      const question = await screen.findByText(/You have 2 reports\. Which one would you like\?/);
+      expect(question).toHaveTextContent("1. Hearing Loss Panel, released 2 Apr 2026. 2. Synthetic Panel, released 20 Mar 2026.");
+      expect(summaryReads(fn)).toHaveLength(0);
+      await say("the hearing one");
+      expect(await screen.findByText(/This is about your Hearing Loss Panel report, released 2 Apr 2026\./)).toBeInTheDocument();
+      expect(summaryReads(fn)).toHaveLength(0); // still asks first: others may hear
+      await say("yes");
+      await screen.findByText(/Do you want the full details\?/);
+      expect(summaryReads(fn).map(([url]) => String(url))).toEqual([expect.stringContaining(REPORT_3)]);
+    });
+
+    it("SOMA asks again when the answer does not pick one", async () => {
+      const fn = await open("/portal/dashboard", routes());
+      await ask("What does my report say?");
+      await screen.findByText(/Which one would you like\?/);
+      await say("the report");
+      expect(await screen.findByText(/Sorry, which report\?/)).toBeInTheDocument();
+      await say("2");
+      expect(await screen.findByText(/This is about your Synthetic Panel report/)).toBeInTheDocument();
+      expect(summaryReads(fn)).toHaveLength(0);
+    });
+  });
+
   const posts = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url, init]) => url === "/booking/appointments" && init?.method === "POST");
 
   it("SOMA books by conversation, with no form, and only after a yes", async () => {

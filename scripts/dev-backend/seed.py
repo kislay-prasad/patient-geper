@@ -267,6 +267,10 @@ def main():
     conn.commit()
     sign_pdf(org, amendment_id)
     patient_report(org, amendment_id)
+    # a second report ready to read: SOMA must ask which one, never pick it for the patient
+    org, exome = run("north", alex, "Exome Analysis", "released")
+    sign_pdf(org, exome["report_id"])
+    patient_report(org, exome["report_id"])
     org, withdrawn = run("north", alex, "Pharmacogenomic Panel", "released")
     sign_pdf(org, withdrawn["report_id"])
     patient_report(org, withdrawn["report_id"])  # a withdrawn report with stored files is still refused

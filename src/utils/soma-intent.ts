@@ -47,14 +47,14 @@ const RULES: Array<[Intent, RegExp | ((q: string) => boolean)]> = [
   // the patient asks to see the buttons or the form; otherwise SOMA just talks
   ["menu", /\bmenu\b|\boptions\b|\bform\b|मेनू|मेन्यू|विकल्प|फ़ॉर्म|फॉर्म/],
   // asking to SEE a report is not asking for advice, even when the test's name has "cancer" in it
-  ["reports", /^(?!.*\b(mean|means|say|says|explain|risk)\b).*\b(show|open|download|see|get|where('s| is))\b.*\breports?\b/],
+  ["reports", /^(?!.*\b(mean|means|say|says|explain|interpret|risk|read|summar\w*)\b).*\b(show|open|download|see|get|where('s| is))\b.*\breports?\b/],
   // questions about the patient's own health or treatment are for a clinician
   ["advice", /\bwill my (baby|child|children|kids?|family)\b|\bcan i (have|conceive)( a)? (child|children|baby|babies)\b|\bsafe to (get|be|become) pregnant\b|\bmy pregnancy\b|\b(surgery|operation|terminate|abortion|treatable|curable|cured|diagnose)\b|\bshould i (be|get|tell|terminate|have)\b|\b(is|are) my results? (bad|dangerous|serious|worrying)\b|\bmean(s)? for me\b|\b(dawai|dawa|ilaaj|ilaj)\b|मर जाऊ|ऑपरेशन|गर्भ/],
   // "does it mean I am going deaf?": about them, so never for the AI to answer or to reassure
   ["advice", /\bmean(s)? (that )?(i|i'm|im|i am|i will|i'll|we)\b|\bam i going\b|\bam i (at|going to|likely)\b/],
   ["advice", /\bdo i have\b(?!.*\b(report|result|appointment))|\bwill i (die|get|have|survive|live)\b(?!.*\b(report|result|appointment))|\bam i\b|\bshould i (take|eat|stop|worry)\b|\b(medicine|medication|treatment|dose|cure|cancer|risk|diagnosis|symptoms?)\b|कैंसर|कैन्सर|कान्सर|कांसर|केंसर|केन्सर|दवा|इलाज|खतरा|ख़तरा|जोखिम|लक्षण/],
   ["word", (q) => explain(q) !== null],
-  ["meaning", /\b(report|result)s?\b.*\b(mean|means|say|says|explain|interpret|normal|abnormal|positive|negative)\b|\b(mean|means|explain|interpret)\b.*\bmy (report|result)s?\b|\bread\b.*\b(report|result|summary)|\bsummary\b|(र[िीे]पो(र्)?ट|रिज़ल्ट|रिजल्ट).*(मतलब|समझा|पढ़|क्या (कहती|कहता|लिखा|बोलती)|नॉर्मल)/],
+  ["meaning", /\b(report|result)s?\b.*\b(mean|means|say|says|explain|interpret|normal|abnormal|positive|negative)\b|\b(mean|means|explain|interpret)\b.*\bmy (report|result)s?\b|\b(explain|interpret)\b.*\b(report|result)s?\b|\bread\b.*\b(report|result|summary)|\bsummar(y|ies|ise|ize|ised|ized)\b|(र[िीे]पो(र्)?ट|रिज़ल्ट|रिजल्ट).*(मतलब|समझा|पढ़|क्या (कहती|कहता|लिखा|बोलती)|नॉर्मल)/],
   ["free_consultation", /free (genetic |genomic )?consult|(मुफ़्त|मुफ्त|फ्री).*(सलाह|कंसल्ट)/],
   ["tests_offered", /confused|not sure (which|what) test|(which|what) (genetic |genomic )?tests? (should|can|could|do you|do they|are (offered|available))|tests? (offered|you offer|are available)|(list|show|all)( me)?( of| all)?( the)? (available )?tests (offered|available|you)|list( all)?( the)? tests|(कौन|क्या).*(टेस्ट|जाँच|जांच)/],
   ["booking", /\bbook(ing)?\b|appointment|consultation|\bdoctors?\b|\bdr\b|\bslots?\b|timings?\b|when (is|are|can) .*(available|free|see)|अपॉइ|अपॉय|अपोइ|अपाइ|अपाई|एपॉइ|अप्वाइ|पॉइंटमेंट|बुक|[बभव][ुू][कख] कर|[डतद](ॉ|ो|ा)क्[टत]र|से मिलना (है|चाहत)/],

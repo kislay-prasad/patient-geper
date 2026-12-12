@@ -1,12 +1,11 @@
 import { DownloadReport } from "../../components/reports/DownloadReport";
 import type { ReportSummary } from "../../types/api";
-import { formatDate } from "../../utils/format";
 
 /** The sealed report summary on screen, in its own words. */
-export function SomaSummary({ summary }: { summary: ReportSummary }) {
+export function SomaSummary({ summary, name }: { summary: ReportSummary; name: string }) {
   return (
     <div className="soma-summary">
-      <p><strong>Your report summary</strong> · released {formatDate(summary.released_at)}</p>
+      <p><strong>Summary: {name}</strong></p>
       {summary.items.map((i) => (
         <section key={i.analysis_type}>
           <h3>{i.title}</h3>
