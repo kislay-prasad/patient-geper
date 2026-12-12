@@ -32,7 +32,7 @@ SYNTHETIC = {
 # also invented. The test names are the ones the development seed puts in each synthetic hospital's catalogue.
 SYNTHETIC_OFFERINGS = {
     "GEPER Lab": {
-        "doctors": {"Dr. Test Asha": [(d, "09:30", "13:00") for d in (0, 2, 4)], "Dr. Test Rohan": [(d, "14:00", "17:00") for d in (1, 3)]},
+        "doctors": {"Dr. Asha": [(d, "09:30", "13:00") for d in (0, 2, 4)], "Dr. Rohan": [(d, "14:00", "17:00") for d in (1, 3)]},
         "tests": ["Hereditary Cancer Panel", "Pharmacogenomic Panel", "Cardiac Gene Panel", "Carrier Screening", "Metabolic Panel", "Hearing Loss Panel"],
         "free_consultation": True,
     },

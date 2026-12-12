@@ -1,5 +1,25 @@
 # SOMA in the patient portal (local development only)
 
+**Changed 2026-12-11:** the card no longer uses an AI model. It greets as Ved, explains a fixed list of genetics words with
+a warning (`src/utils/soma-words.ts`, not yet approved by a clinician), refuses medical advice, and sends everything else
+to the hospital or a clinical expert. `soma-service/` is no longer called by the portal. Where the text below mentions the
+model, it describes the earlier trial.
+
+**Face and voice (2026-12-11):** an animated character, Ved or Ira, says each answer. It loads only when a patient starts a
+conversation, from this site's own files (`vendor/`, `public/soma/`), and needs no change to the content security policy.
+Every sentence is recorded once with `python scripts/record-soma-voice.py` into `public/soma/voice/`, which git ignores
+because the voices are real people's. A deployment must therefore make or copy the recordings before `npm run build`;
+without them SOMA is silent and still works. Get written permission from the people whose voices are used.
+
+**Two ways in:** the card offers "Chatbot" (writing only, with a "Speak" button) and "Virtual assistant", which fills the
+screen: the patient chooses Ved or Ira, is asked for the microphone, and then just talks. If listening cannot work, a text
+box is shown instead.
+
+**Microphone:** it is used only where `GET /portal/soma/status` answers `{"listening": true}`.
+`POST /portal/soma/listen` takes `{"audio": <base64 16 kHz WAV>}` and returns `{"text": ...}`. No such service is built for
+deployment yet. The proxy templates now allow the microphone for this site only (`microphone=(self)`). A patient's voice is
+health data: it needs consent wording and a privacy review before real use.
+
 Recorded 2026-12-08. SOMA is the dashboard card. It is a trial: the model has had no clinical validation, and its service
 refuses to start outside development.
 

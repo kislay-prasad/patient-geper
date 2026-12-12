@@ -1,63 +1,78 @@
 import { Link } from "react-router-dom";
-import { Icon, type IconName } from "../../components/common/Icon";
-import { PageHeader } from "../../components/common/ui";
+import { Icon } from "../../components/common/Icon";
+import { Badge, Card, Empty, Gate, Notice, PageHeader } from "../../components/common/ui";
+import { useLoad } from "../../hooks/useLoad";
+import { reports as reportsApi } from "../../services/reports";
+import { getTests } from "../../services/tests";
+import { formatDate } from "../../utils/format";
+import { overview } from "../../utils/overview";
 
-// No endpoint is called: the backend holds no longitudinal measurements. Its `/portal/me/trends` route is report
-// amendment history (shown on the timeline), and is not drawn as a health graph. See docs/PATIENT_PORTAL_HEALTH_TRENDS.md.
-
-const INTENDED: Array<[IconName, string, string]> = [
-  ["test", "The measurement", "What was measured, with its unit and the date it was taken."],
-  ["trend", "Change over time", "How the same measurement compares from one date to another."],
-  ["report", "Where it came from", "The released report that each value belongs to."],
-];
-
-// Empty places along a level line: no values, no heights, no direction, so it cannot be read as a chart of anyone.
-function NothingYet() {
-  return (
-    <svg className="trends-art" viewBox="0 0 240 120" aria-hidden="true" focusable="false">
-      <rect className="trends-art-sheet" x="1" y="1" width="238" height="118" rx="14" />
-      <path className="trends-art-rule" d="M28 34h86M28 46h52" />
-      <path className="trends-art-line" d="M28 82h184" />
-      {[52, 98, 144, 190].map((x) => (
-        <g key={x}>
-          <circle className="trends-art-slot" cx={x} cy="82" r="9" />
-          <path className="trends-art-line" d={`M${x} 96v6`} />
-        </g>
-      ))}
-    </svg>
-  );
-}
+// Health Insights is an OVERVIEW OF THE PATIENT'S OWN RECORDS: how many tests, where each one stands, which reports are
+// out and whether any was replaced. The hospital system holds no measurements over time, so no value is charted, scored
+// or interpreted here. See docs/PATIENT_PORTAL_HEALTH_TRENDS.md.
 
 export function Trends() {
+  const load = useLoad((s) => Promise.all([getTests(s), reportsApi.getAll(s), reportsApi.getVersions(s)]));
   return (
     <>
-      <PageHeader art="insights" title="Health Insights" intro="A place to follow measurements recorded about you on different dates." />
-
-      <section className="card trends-state" aria-labelledby="trends-state">
-        <NothingYet />
-        <div>
-          <h2 id="trends-state">No measurements are available</h2>
-          <p>The portal does not currently receive any measurements that could be compared over time, so there is nothing to chart.</p>
-          <p className="muted">This is not a statement about your health.</p>
-          <p>Your tests and reports are listed by date on your timeline.</p>
-          <Link className="btn btn-primary" to="/portal/timeline">View your timeline<Icon name="next" size={18} /></Link>
-        </div>
-      </section>
-
-      <section aria-labelledby="trends-intended">
-        <h2 id="trends-intended">What this page is meant to show</h2>
-        <p className="muted">If measurements become available to the portal, this page is intended to show:</p>
-        <ul className="trends-intended">
-          {INTENDED.map(([icon, title, text]) => (
-            <li key={title} className="card">
-              <span className="trends-icon"><Icon name={icon} /></span>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ul>
-        <p className="muted">Genetic findings are not measurements and are not charted here. Findings in a released report are in your <Link to="/portal/reports">reports</Link>.</p>
-      </section>
+      <PageHeader art="insights" title="Health Insights" intro="Where your tests and reports stand, taken from your hospital's records." />
+      <Gate load={load}>
+        {([tests, reportList, versions]) => {
+          const o = overview(tests, reportList, versions);
+          if (!o.total && !reportList.length) {
+            return (
+              <Empty title="Nothing to show yet" icon="trend">
+                <p>Once your hospital creates a test for you, this page shows where it stands and which reports are ready.</p>
+              </Empty>
+            );
+          }
+          return (
+            <>
+              {o.attention.length > 0 && (
+                <Notice tone="warn">
+                  <strong>Please contact your hospital.</strong>{" "}
+                  {o.attention.map((a) => `${a.name}: ${a.action}`).join(" ")}
+                </Notice>
+              )}
+              <section aria-labelledby="overview-counts">
+                <h2 id="overview-counts">At a glance</h2>
+                <ul className="overview-counts">
+                  <li className="card"><strong>{o.total}</strong><span>{o.total === 1 ? "test" : "tests"}</span></li>
+                  <li className="card"><strong>{o.counts.in_progress + o.counts.preparing}</strong><span>in progress</span></li>
+                  <li className="card"><strong>{o.released}</strong><span>{o.released === 1 ? "report released" : "reports released"}</span></li>
+                  <li className="card"><strong>{o.counts.qc_failed}</strong><span>need attention</span></li>
+                  <li className="card"><strong>{o.counts.cancelled}</strong><span>cancelled</span></li>
+                </ul>
+                {(o.replaced > 0 || o.withdrawn > 0 || o.retracted > 0) && (
+                  <p className="muted">
+                    {[o.replaced && `${o.replaced} ${o.replaced === 1 ? "report was" : "reports were"} replaced by a newer version`,
+                      o.retracted && `${o.retracted} ${o.retracted === 1 ? "report was" : "reports were"} retracted`,
+                      o.withdrawn && `${o.withdrawn} ${o.withdrawn === 1 ? "report was" : "reports were"} withdrawn`].filter(Boolean).join(". ")}.
+                  </p>
+                )}
+              </section>
+              <Card title="Your tests">
+                <ul className="overview-rows">
+                  {o.rows.map((r) => (
+                    <li key={r.order_id}>
+                      <div>
+                        <h3><Link to={`/portal/tests/${r.order_id}`}>{r.name}</Link></h3>
+                        <p>{r.where}. Last update {formatDate(r.updated)}.</p>
+                      </div>
+                      <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                      {r.reports.length > 0 && <Link to="/portal/reports">{r.reports.length === 1 ? "View report" : `View ${r.reports.length} reports`}<Icon name="next" size={16} /></Link>}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+              <p className="muted">
+                This page only counts what your hospital has recorded. It is not a statement about your health and it does not explain a result.
+                To understand a report, ask your doctor or genetic counsellor. Your full history is on your <Link to="/portal/timeline">timeline</Link>.
+              </p>
+            </>
+          );
+        }}
+      </Gate>
     </>
   );
 }

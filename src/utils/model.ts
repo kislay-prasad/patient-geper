@@ -15,7 +15,7 @@ export interface TestStatus { key: TestStatusKey; label: string; tone: Tone; des
 
 /** Cancelled and failed quality check come first: they are never presented as progress or success. */
 export function testStatus(o: Test): TestStatus {
-  if (isCancelled(o)) return { key: "cancelled", label: "Cancelled", tone: "warn", description: "This test was cancelled, so no further steps will happen." };
+  if (isCancelled(o)) return { key: "cancelled", label: "Cancelled", tone: "warn", description: `This test was cancelled, so no further steps will happen.${o.cancellation_reason ? ` Reason given by your hospital: ${o.cancellation_reason}` : ""}` };
   if (isQcFailed(o)) return { key: "qc_failed", label: "Needs attention", tone: "bad", description: "The sample did not pass the laboratory's quality check. Please contact your hospital." };
   if (stageState(o, "report") === "completed") return { key: "report_released", label: "Report released", tone: "good", description: "A report for this test has been released to you." };
   if (stageState(o, "order") === "in_progress") return { key: "preparing", label: "Being prepared", tone: "neutral", description: "This order has not been placed with the laboratory yet." };

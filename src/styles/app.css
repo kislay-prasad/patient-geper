@@ -198,7 +198,10 @@ main:focus, h1:focus { outline: none; }
 .soma { position: relative; overflow: hidden; padding: 1.5rem; border-radius: 22px; color: #eef4ff; background: radial-gradient(120% 90% at 90% 100%, rgb(36 120 230 / .45), transparent 60%), linear-gradient(160deg, #1d2740, #0b101c); box-shadow: var(--shadow-raised); }
 .soma h2 { margin: 0; }
 /* only the picture's spare right-hand ground is trimmed; the logo is neither scaled out of shape nor recoloured */
-.soma-logo { display: block; width: 100%; max-width: 15rem; height: auto; aspect-ratio: 436 / 180; object-fit: cover; object-position: left; border-radius: 14px; }
+.soma-brand { display: flex; align-items: center; gap: 0.75rem; color: #fff; letter-spacing: 0.2em; }
+.soma-logo { width: 3.5rem; height: 3.5rem; }
+.soma-thinking img { display: block; width: 3.5rem; height: 3.5rem; }
+.soma-stage .soma-thinking { display: flex; align-items: center; gap: .75rem; }
 .soma-head p { margin: .5rem 0 0; font-size: var(--text-small); color: #c3cfe6; }
 .soma > p { margin: .9rem 0 0; }
 .soma-button { display: flex; justify-content: center; align-items: center; gap: .5rem; width: 100%; min-height: 3rem; margin-top: 1rem; border: 1px solid #4f6ea6; border-radius: 12px; background: rgb(61 139 255 / .16); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
@@ -212,6 +215,30 @@ main:focus, h1:focus { outline: none; }
 .soma-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .soma-chips button { min-height: 2.5rem; padding: .35rem .8rem; border: 1px solid #7f99c8; border-radius: 999px; background: rgb(61 139 255 / .16); color: #fff; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
 .soma-chips button:hover { background: rgb(61 139 255 / .34); }
+.soma-chips button[aria-pressed="true"] { background: #dbe8ff; color: #0b101c; }
+.soma-face { width: 100%; height: 17rem; margin-top: 1rem; border-radius: 16px; overflow: hidden; background: radial-gradient(80% 80% at 50% 30%, #33466f, #121a2c); }
+.soma-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.soma-top .soma-head { flex: 1 1 11rem; }
+.soma-modes { display: flex; flex: 1 1 11rem; flex-direction: column; gap: .5rem; }
+.soma-modes button { min-height: 3rem; padding: .5rem 1rem; border: 1px solid #7f99c8; border-radius: 12px; background: rgb(61 139 255 / .16); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.soma-modes button:hover { background: rgb(61 139 255 / .34); }
+.soma-modes button[aria-pressed="true"] { background: #dbe8ff; color: #0b101c; }
+body.soma-open { overflow: hidden; }
+.soma.soma-stage { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; border-radius: 0; padding: 1rem clamp(1rem, 4vw, 3rem) 2rem; }
+.soma-stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.soma-stage-bar button, .soma-choose button { border: 1px solid #7f99c8; border-radius: 12px; background: rgb(61 139 255 / .16); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.soma-stage-bar button { min-height: 2.75rem; padding: .35rem 1.25rem; }
+.soma-choose { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 1rem; min-height: 70vh; text-align: center; }
+.soma-choose p { flex-basis: 100%; margin: 0; font-size: 1.35rem; }
+.soma-choose button { min-width: 14rem; min-height: 7rem; font-size: 1.2rem; }
+.soma-choose button:hover, .soma-stage-bar button:hover { background: rgb(61 139 255 / .34); }
+.soma-talk { display: grid; gap: 1.5rem; max-width: 72rem; margin: 0 auto; }
+.soma-talk > div { min-width: 0; }
+.soma-stage .soma-face { height: 62vh; min-height: 18rem; }
+.soma-listening { margin: 1rem 0 0; padding: .8rem .9rem; border: 1px solid #7f99c8; border-radius: 12px; font-weight: 600; }
+.soma-stage .soma-answer { font-size: 1.15rem; }
+@media (min-width: 60rem) { .soma-talk { grid-template-columns: 3fr 2fr; align-items: start; } .soma-stage .soma-face { height: 74vh; } }
+.soma-loading, .soma-note { margin: .4rem 0 0; font-size: var(--text-small); color: #c3cfe6; }
 .soma-panel { margin-top: .75rem; padding: .9rem; border-radius: 14px; background: #fffdf9; color: #1b1e26; overflow-wrap: anywhere; }
 .soma-panel p { margin: 0 0 .6rem; }
 .soma-panel fieldset { margin: 0 0 .75rem; padding: 0; border: 0; min-width: 0; }
@@ -501,7 +528,7 @@ dialog::backdrop { background: rgb(20 38 79 / .5); }
 }
 @media (max-width: 56rem) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "nav" "main"; grid-template-rows: auto auto 1fr; }
-  .topbar { grid-area: top; position: sticky; top: 0; right: auto; justify-content: space-between; gap: .5rem; min-height: 4rem; padding: .5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .topbar { grid-area: top; position: sticky; top: 0; right: auto; z-index: 26; justify-content: space-between; gap: .5rem; min-height: 4rem; padding: .5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
   .topbar .brand { display: block; width: 8rem; flex: none; }
   .btn.menu-button { display: inline-flex; }
   .sidebar { display: none; border-right: 0; border-bottom: 1px solid var(--line); box-shadow: var(--shadow-raised); }
@@ -595,3 +622,286 @@ dialog::backdrop { background: rgb(20 38 79 / .5); }
   .page-header.has-art .eyebrow { letter-spacing: .04em; }
   .page-header.has-art .eyebrow::after { display: none; }
 }
+/* the approved summary, which can be long */
+.soma-summary { max-height: 45vh; overflow-y: auto; text-align: left; }
+
+/* ── SOMA's search bar, on every page, beside the bell and the profile ── */
+.soma-search { position: relative; z-index: 5; max-width: min(42rem, calc(100% - 17rem)); margin: -4rem 0 1.5rem; }
+.soma-search.open { z-index: 25; }
+.soma-field { display: flex; align-items: center; gap: .6rem; padding: .3rem .35rem .3rem .45rem; border: 1.5px solid #22396a; border-radius: 16px; background: var(--surface); box-shadow: 0 8px 24px -14px rgb(15 27 52 / .5); }
+.soma-field:focus-within { border-color: var(--blue); }
+.soma-row { display: flex; align-items: center; gap: .5rem; }
+.soma-row .soma-field { flex: 1; min-width: 0; }
+.soma-orb { display: flex; align-items: center; gap: .4rem; flex: none; height: 3rem; padding: 0 .9rem 0 .3rem; border: 1px solid rgb(143 230 255 / .7); border-radius: 999px; background: radial-gradient(circle at 20% 50%, #123a7a 0, #06122c 70%); box-shadow: 0 0 14px 1px rgb(56 182 255 / .55); color: #dff6ff; font: inherit; font-weight: 600; cursor: pointer; }
+.soma-orb img { width: auto; height: 2.4rem; filter: drop-shadow(0 0 3px rgb(56 182 255 / .9)); }
+.soma-orb:hover { box-shadow: 0 0 22px 4px rgb(56 182 255 / .75); }
+.soma-field img { flex: none; width: 2.25rem; height: 2.25rem; }
+.soma-field input { flex: 1; min-width: 0; min-height: 2.25rem; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); }
+/* a keyboard user must be able to see they are in the bar */
+.soma-field input:focus-visible { outline: 3px solid #1c6fc9; outline-offset: 1px; border-radius: 6px; }
+.soma-field kbd { padding: .05rem .5rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: .8rem; color: var(--muted); }
+.soma-field button { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 11px; background: #0f1b34; color: #fff; cursor: pointer; }
+.soma-suggest { position: absolute; top: calc(100% + .4rem); left: 0; right: 0; padding: .35rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-raised); }
+.soma-suggest button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 2.75rem; padding: .35rem .75rem; border: 0; border-radius: 10px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.soma-suggest button:hover, .soma-suggest button:focus-visible { background: var(--blue-soft); }
+.soma-suggest small { color: var(--muted); }
+.soma-scrim { position: fixed; inset: 0; z-index: -1; background: rgb(15 27 52 / .32); }
+/* the chat: a white window under the bar, with a dark top that glows softly */
+.soma-chat { position: absolute; top: calc(100% + .5rem); left: 0; right: 0; display: flex; flex-direction: column; height: min(38rem, calc(100vh - 13rem)); min-height: 22rem; overflow: hidden; border: 1px solid #d6dce8; border-radius: 20px; background: #fff; color: #0f1b34; box-shadow: 0 24px 60px -20px rgb(11 23 48 / .55); animation: soma-drop .3s cubic-bezier(.2, .8, .2, 1); }
+.soma-chat-head { flex: none; background: #0b1730; color: #fff; }
+.soma-chat-bar { display: flex; align-items: center; gap: .7rem; padding: .8rem 1rem .2rem; }
+.soma-chat-orb { display: flex; align-items: center; justify-content: center; flex: none; width: 2.6rem; height: 2.6rem; border: 1px solid #7fd8ff; border-radius: 50%; background: #0d2a5c; animation: soma-soft 4.5s ease-in-out infinite; }
+.soma-chat-orb i { width: .65rem; height: .65rem; border-radius: 50%; background: #38b6ff; }
+.soma-chat-orb i + i { margin-left: -1px; background: #a9a4ff; }
+@keyframes soma-soft { 0%, 100% { box-shadow: 0 0 8px 0 rgb(56 182 255 / .35); } 50% { box-shadow: 0 0 22px 6px rgb(56 182 255 / .6); } }
+.soma-chat-glow { height: 2px; margin: .6rem 1rem .75rem; border-radius: 2px; background: linear-gradient(90deg, transparent, #38b6ff 30%, #a9a4ff 70%, transparent); animation: soma-soft-line 4.5s ease-in-out infinite; }
+@keyframes soma-soft-line { 0%, 100% { opacity: .3; } 50% { opacity: .9; } }
+.soma-chat-name { margin-right: auto; line-height: 1.25; }
+.soma-chat-name h2 { margin: 0; color: #fff; font-size: 1.05rem; letter-spacing: .18em; }
+.soma-chat-name small { display: block; color: #9fd8f0; }
+.soma-chat-bar button { min-height: 2.25rem; padding: .2rem .75rem; border: 1px solid #4c6ca6; border-radius: 10px; background: rgb(61 139 255 / .16); color: #fff; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
+.soma-chat-bar button:hover { background: rgb(61 139 255 / .34); }
+.soma-chat-bar .soma-chat-close { width: 2.25rem; padding: 0; font-size: 1.35rem; line-height: 1; }
+.soma-chat-body { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; background: #fff; }
+.soma-chat-body p { margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.soma-chat-body .soma-said { width: fit-content; max-width: 88%; padding: .6rem .85rem; border-radius: 16px 16px 16px 4px; background: #f1f4fa; white-space: pre-wrap; }
+.soma-chat-body .soma-mine { width: fit-content; max-width: 80%; margin-left: auto; padding: .55rem .85rem; border-radius: 16px 16px 4px 16px; background: #dcecfb; color: #042c53; }
+.soma-chat-body .soma-answer { animation: soma-arrive .45s ease-out; }
+@keyframes soma-arrive { from { opacity: 0; transform: translateY(.5rem); } }
+.soma-chat-body .soma-thinking img { border-radius: 14px; }
+.soma-replies, .soma-chat .soma-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
+.soma-replies button, .soma-chat .soma-chips button { min-height: 2.5rem; padding: .35rem .9rem; border: 1px solid #b5c4dd; border-radius: 10px; background: #fff; color: #0b1730; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
+.soma-replies button:hover, .soma-chat .soma-chips button:hover { border-color: #0b1730; background: #0b1730; color: #fff; }
+.soma-chat .soma-panel { margin: 0 0 .75rem; border: 1px solid #d6dce8; }
+.soma-chat-body .soma-chat-note { margin: .25rem 0 0; color: #566079; font-size: var(--text-small); }
+.soma-chat-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; flex: none; padding: .65rem .75rem; border-top: 1px solid #e3e8f1; }
+.soma-chat-foot .soma-chatbox { flex: 1; min-width: 12rem; margin: 0; }
+.soma-chatbox { display: flex; gap: .5rem; }
+.soma-chatbox input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 .85rem; border: 1px solid #c5cede; border-radius: 12px; background: #fff; color: #0f1b34; font: inherit; }
+.soma-chatbox button { display: grid; place-items: center; flex: none; width: 2.75rem; border: 0; border-radius: 12px; background: #0b1730; color: #fff; cursor: pointer; }
+.soma-chat-foot .soma-button { width: auto; min-height: 2.75rem; margin: 0; padding: .2rem .9rem; border: 1px solid #b5c4dd; border-radius: 10px; background: #fff; color: #0b1730; font-size: var(--text-small); }
+.soma-chat-foot .soma-note { color: #8a1c1c; }
+@media (prefers-reduced-motion: reduce) { .soma-chat, .soma-chat-orb, .soma-chat-glow, .soma-chat-body .soma-answer { animation: none; } }
+@keyframes soma-drop { from { opacity: 0; transform: translateY(-.6rem); } }
+
+@media (max-width: 56rem) { .soma-search { max-width: none; margin: 0 0 1rem; } .soma-field kbd { display: none; } }
+/* a phone: the Assistants button becomes just the hologram, so there is room to type */
+@media (max-width: 32rem) {
+  .soma-orb { gap: 0; width: 3rem; justify-content: center; padding: 0; font-size: 0; }
+  .soma-field { gap: .35rem; }
+  .soma-field input { text-overflow: ellipsis; }
+  .soma-chat-bar { gap: .4rem; padding-inline: .6rem; }
+  .soma-chat-name small { display: none; }
+  .soma-chat-name { margin-right: auto; }
+  .soma-chat-bar button { white-space: nowrap; padding-inline: .5rem; }
+}
+
+/* the virtual assistant waiting in a corner */
+.soma-stage-bar strong { margin-right: auto; }
+.soma.soma-stage.soma-small { inset: auto 1rem 1rem auto; width: min(19rem, calc(100vw - 2rem)); max-height: min(36rem, calc(100vh - 6rem)); padding: .75rem; border-radius: 18px; box-shadow: 0 24px 50px -16px rgb(5 10 25 / .65); }
+.soma.soma-small .soma-stage-bar { gap: .4rem; }
+.soma.soma-small .soma-stage-bar button { min-height: 2.25rem; padding: .2rem .6rem; font-size: var(--text-small); }
+.soma.soma-small .soma-talk { display: block; }
+.soma.soma-small .soma-face { height: 11rem; min-height: 0; margin-top: .5rem; }
+.soma.soma-small .soma-listening { margin-top: .5rem; padding: .45rem .6rem; font-size: var(--text-small); }
+.soma.soma-small .soma-answer { max-height: 7rem; overflow-y: auto; padding: .55rem .65rem; font-size: var(--text-small); }
+
+/* the hologram that comes when it hears "Hey Soma" */
+.soma-holo { position: fixed; right: 1.25rem; bottom: 1.5rem; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; pointer-events: none; animation: soma-holo-in .7s cubic-bezier(.2, .8, .2, 1); }
+.soma-holo > :not(.soma-holo-body) { pointer-events: auto; }
+.soma-holo-body { position: relative; }
+.soma-holo-ball { position: relative; width: 6.5rem; height: 6.5rem; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #0d2a5c 0, #06122c 55%, #020712 100%); box-shadow: 0 0 0 1px rgb(143 230 255 / .55), 0 0 18px 3px rgb(56 182 255 / .6), 0 0 48px 10px rgb(42 108 255 / .35), 0 18px 30px -8px rgb(2 8 28 / .55); animation: soma-holo-float 4s ease-in-out infinite; }
+.soma-holo-ball img { display: block; width: auto; height: 100%; margin: 0 auto; filter: drop-shadow(0 0 4px rgb(56 182 255 / .8)); }
+/* the faces its two dots pull, drawn over the picture (utils/soma-face.ts) */
+.soma-holo-ball canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.soma-holo-ball.acting canvas { visibility: visible; }
+.soma-holo-ball.acting img { visibility: hidden; }
+/* the glass: a lit rim, and the light caught near the top */
+.soma-holo-ball::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(ellipse 52% 30% at 36% 18%, rgb(255 255 255 / .42), rgb(255 255 255 / 0) 70%), radial-gradient(ellipse 60% 18% at 55% 94%, rgb(143 230 255 / .35), rgb(143 230 255 / 0) 70%); box-shadow: inset 0 0 22px 5px rgb(56 182 255 / .5), inset -6px -10px 24px rgb(2 6 20 / .6); }
+.soma-holo.talking .soma-holo-ball { animation: soma-holo-float 4s ease-in-out infinite, soma-holo-voice .45s ease-in-out infinite alternate; }
+@media (max-width: 40rem) { .soma-holo-ball { width: 5.5rem; height: 5.5rem; } }
+/* touched, or the cursor close by: the ball wobbles like water (SomaBall.tsx moves its edge) */
+.soma-holo-ball { pointer-events: auto; cursor: pointer; }
+.soma-holo-words, .soma.soma-holo-panel { width: min(21rem, calc(100vw - 2.5rem)); max-height: min(24rem, calc(100vh - 16rem)); overflow-y: auto; margin: 0; padding: .7rem .85rem; border: 1px solid rgb(127 216 255 / .65); border-radius: 14px; background: rgb(4 10 24 / .9); box-shadow: 0 0 24px rgb(56 182 255 / .35); color: #dff6ff; font-size: var(--text-small); white-space: pre-line; }
+.soma.soma-holo-panel { white-space: normal; }
+/* the page darkens towards that corner so the light stands out; it can still be read and clicked */
+.soma-holo-dim { position: fixed; inset: 0; z-index: 39; pointer-events: none; background: radial-gradient(circle at calc(100% - 4.5rem) calc(100% - 4.75rem), rgb(1 4 16 / .96) 0, rgb(2 7 24 / .9) 7rem, rgb(3 10 30 / .6) 19rem, rgb(3 10 30 / .36) 40rem); animation: soma-holo-dusk .7s ease-out; transition: opacity .6s ease; }
+.soma-holo-dim.off { opacity: 0; }
+@media (max-width: 40rem) { .soma-holo-dim { background: radial-gradient(circle at calc(100% - 4rem) calc(100% - 4.25rem), rgb(1 4 16 / .96) 0, rgb(2 7 24 / .9) 5rem, rgb(3 10 30 / .6) 14rem, rgb(3 10 30 / .36) 30rem); } }
+@keyframes soma-holo-dusk { from { opacity: 0; } }
+@keyframes soma-holo-float { 50% { transform: translateY(-.5rem); } }
+@keyframes soma-holo-voice { to { box-shadow: 0 0 0 2px rgb(200 242 255 / .9), 0 0 28px 7px rgb(56 182 255 / .85), 0 0 70px 18px rgb(42 108 255 / .5), 0 18px 30px -8px rgb(2 8 28 / .55); scale: 1.05; } }
+@keyframes soma-holo-in { 0% { opacity: 0; transform: translateY(3rem) scaleY(.05); filter: brightness(3) blur(4px); } 55% { opacity: 1; transform: translateY(0) scaleY(1.06); } }
+/* the three assistants rising out of the ball, the nearest first */
+.soma-holo.soma-pick { gap: .65rem; animation: none; }
+.soma-pick-dim { pointer-events: auto; }
+.soma-pick-option { display: flex; flex-direction: column; min-width: 15rem; padding: .6rem 1rem; border: 1px solid rgb(127 216 255 / .7); border-radius: 14px; background: rgb(4 10 24 / .92); box-shadow: 0 0 24px rgb(56 182 255 / .4); color: #dff6ff; font: inherit; font-weight: 600; text-align: left; cursor: pointer; animation: soma-pick-in .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+.soma-pick-option small { color: #9fd8f0; font-weight: 400; }
+.soma-pick-option:hover, .soma-pick-option:focus-visible { background: rgb(14 48 96 / .96); box-shadow: 0 0 30px 4px rgb(56 182 255 / .7); }
+.soma-pick-option:nth-of-type(1) { animation-delay: .5s; }
+.soma-pick-option:nth-of-type(2) { animation-delay: .35s; }
+.soma-pick-option:nth-of-type(3) { animation-delay: .2s; }
+.soma-pick .soma-holo-body { animation: soma-holo-in .7s cubic-bezier(.2, .8, .2, 1); }
+@keyframes soma-pick-in { 0% { opacity: 0; transform: translate(2.5rem, 2rem) scale(.4, .05); filter: brightness(3) blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .soma-pick-option, .soma-pick .soma-holo-body { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .soma-holo, .soma-holo-dim, .soma-holo-ball, .soma-holo.talking .soma-holo-ball { animation: none; } }
+
+.voice-choice { margin: 0 0 .5rem; padding: 0; border: 0; }
+.voice-choice legend { padding: 0; margin-bottom: .4rem; }
+.voice-choice label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-weight: 600; cursor: pointer; }
+.voice-choice input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; }
+
+/* "Continue with Google / Microsoft" on the sign-in page */
+.provider-signin { display: grid; gap: .6rem; margin-top: .9rem; }
+.provider-or { display: flex; align-items: center; gap: .75rem; margin: 0; color: #5b6472; font-size: .85rem; }
+.provider-or::before, .provider-or::after { content: ""; flex: 1; height: 1px; background: #d5dae2; }
+.provider-button { display: flex; align-items: center; justify-content: center; gap: .65rem; min-height: 2.75rem; padding: .5rem .9rem; border: 1px solid #c6cdd8; border-radius: .6rem; background: #fff; color: #1f2530; font-weight: 600; text-decoration: none; text-align: center; }
+.provider-button:hover { background: #f3f6fb; border-color: #9fabbd; }
+.provider-button svg { flex: none; }
+.provider-note { margin: 0; color: #5b6472; font-size: .82rem; text-align: center; }
+
+/* the hospital's number and address in SOMA's answer */
+.soma-contact-number { font-size: 1.5rem; font-weight: 700; user-select: all; }
+.soma-contact-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.soma .soma-panel a.soma-contact-button, .soma-contact-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid #12439f; border-radius: 999px; background: #fff; color: #12439f; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+
+.overview-counts { list-style: none; margin: 0 0 var(--gap); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--gap); }
+.overview-counts li { display: grid; gap: .1rem; text-align: center; padding: 1rem .5rem; }
+.overview-counts strong { font-size: 1.9rem; color: var(--navy); line-height: 1.1; }
+.overview-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.overview-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem 1rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line, #dde3ee); }
+.overview-rows li:first-child { border-top: 0; }
+.overview-rows h3 { margin: 0; font-size: 1rem; }
+.overview-rows p { margin: .15rem 0 0; color: var(--muted); font-size: var(--text-small); }
+.overview-rows li > a { grid-column: 1 / -1; font-size: var(--text-small); }
+
+/* the ball and the small visual assistant can be picked up and moved anywhere */
+.soma-holo .soma-holo-ball { cursor: grab; touch-action: none; pointer-events: auto; }
+.soma-holo .soma-holo-ball:active { cursor: grabbing; }
+.soma.soma-small .soma-stage-bar { cursor: grab; touch-action: none; }
+/* the gene's letters raining into place inside the glass when it first appears */
+.soma-intro { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; background: radial-gradient(circle at 50% 45%, #0d2a5c 0, #06122c 55%, #020712 100%); pointer-events: none; }
+.soma-holo-ball:has(.soma-intro) { animation: soma-ball-in .8s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes soma-ball-in { from { scale: 0; opacity: 0 } to { scale: 1; opacity: 1 } }
+
+.soma-stage-intro { position: relative; width: 9rem; height: 9rem; margin: 0 auto 1rem; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #0d2a5c 0, #06122c 55%, #020712 100%); box-shadow: 0 0 28px rgb(56 182 255 / .45); animation: soma-ball-in .8s cubic-bezier(.2, .9, .3, 1.2) both; }
+.soma-stage-intro img { display: block; height: 100%; width: auto; margin: 0 auto; filter: drop-shadow(0 0 4px rgb(56 182 255 / .8)); }
+
+/* the Assistants button: a glowing orb that stretches into a pill to show its name, with two dots peeking from behind it */
+.soma-orb-wrap { position: relative; flex: none; display: inline-flex; align-items: center; padding-top: .7rem; margin-top: -.7rem; }
+.soma-orb-wrap .soma-orb { position: relative; z-index: 1; }
+.soma-orb-name { white-space: nowrap; }
+.soma-peek { position: absolute; top: .45rem; width: .8rem; height: .8rem; border-radius: 50%; background: #7fd3ff; box-shadow: 0 0 6px rgb(56 182 255 / .8); z-index: 0; animation: soma-peek 6s ease-in-out infinite; }
+.soma-peek.a { left: calc(50% - 1rem); }
+.soma-peek.b { left: calc(50% + .2rem); background: #b9a6ff; animation-delay: .3s; }
+@keyframes soma-peek { 0%, 55%, 100% { transform: translateY(.5rem) } 62%, 90% { transform: translateY(-.35rem) } 70% { transform: translate(-3px, -.35rem) } 80% { transform: translate(3px, -.35rem) } }
+@media (min-width: 32.01rem) {
+  .soma-orb { overflow: hidden; max-width: 3rem; padding-right: 0; animation: soma-orb-open 12s ease-in-out infinite; transition: max-width .6s cubic-bezier(.3, 1.3, .5, 1), padding .6s; }
+  .soma-orb img { margin-left: 0; animation: soma-look 3s ease-in-out infinite; }
+  .soma-orb-name { opacity: 0; transition: opacity .3s; }
+  .soma-orb:hover, .soma-orb:focus-visible, .soma-orb[aria-expanded="true"] { animation: none; max-width: 11rem; padding-right: .9rem; }
+  .soma-orb:hover .soma-orb-name, .soma-orb:focus-visible .soma-orb-name, .soma-orb[aria-expanded="true"] .soma-orb-name { opacity: 1; transition-delay: .25s; }
+}
+@keyframes soma-orb-open {
+  0%, 22%, 100% { max-width: 11rem; padding-right: .9rem }
+  26%, 96% { max-width: 3rem; padding-right: 0 }
+}
+@keyframes soma-look { 0%, 100% { transform: translateX(0) } 30% { transform: translateX(-2px) } 60% { transform: translateX(2px) } }
+@media (prefers-reduced-motion: reduce) {
+  .soma-peek, .soma-orb, .soma-orb img { animation: none !important; }
+  .soma-peek { display: none; }
+  .soma-orb { max-width: 11rem; padding-right: .9rem; }
+  .soma-orb-name { opacity: 1; }
+}
+
+/* Ved or Ira, written in the gene's letters */
+.soma-letters { position: relative; width: min(34rem, 100%); height: 13rem; margin: 0 auto; }
+.soma-letters canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.soma-choose .soma-letters-pick { position: absolute; top: 0; min-width: 0; min-height: 0; width: 50%; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 .4rem; border: 0; border-radius: 16px; background: transparent; color: #cfe9ff; font-size: var(--text-small); font-weight: 500; cursor: pointer; }
+.soma-choose .soma-letters-pick:hover { background: transparent; }
+.soma-letters-pick:hover span, .soma-letters-pick:focus-visible span { color: #fff; }
+.soma-letters-pick:focus-visible { outline: 2px solid #7fd3ff; outline-offset: -4px; }
+.soma-choose .soma-letters-pick.ved { left: 0; }
+.soma-choose .soma-letters-pick.ira { left: 50%; }
+
+/* the aurora studio behind the virtual assistant: ribbons of teal and violet light, with the face standing in front of it */
+.soma-aurora { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.soma.soma-small .soma-aurora { position: absolute; }
+.soma-stage .soma-face { background: transparent; }
+
+/* the two corner buttons of the visual assistant: round frosted glass with a label that shows on hover */
+.soma-stage-bar button.soma-glass { position: relative; width: 2.6rem; min-width: 0; height: 2.6rem; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(255 255 255 / .28); background: rgb(255 255 255 / .1); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; transition: background .3s, transform .3s, border-color .3s; }
+.soma-stage-bar button.soma-glass:hover { background: rgb(255 255 255 / .2); transform: translateY(-2px); }
+.soma-stage-bar button.soma-glass svg { transition: transform .4s; }
+.soma-stage-bar button.soma-glass.shrink svg { animation: soma-squeeze 2.6s ease-in-out infinite; }
+.soma-stage-bar button.soma-glass.close:hover { background: rgb(255 110 110 / .35); border-color: rgb(255 160 160 / .8); }
+.soma-stage-bar button.soma-glass.close:hover svg { transform: rotate(90deg); }
+.soma-stage-bar button.soma-glass::after { content: attr(data-tip); position: absolute; top: calc(100% + .35rem); right: 0; padding: .15rem .55rem; border-radius: 6px; background: rgb(10 20 40 / .92); color: #fff; font-size: .75rem; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.soma-stage-bar button.soma-glass:hover::after, .soma-stage-bar button.soma-glass:focus-visible::after { opacity: 1; }
+.soma-stage-bar { justify-content: flex-end; }
+@keyframes soma-squeeze { 0%, 70%, 100% { transform: scale(1) } 85% { transform: scale(.78) } }
+@media (prefers-reduced-motion: reduce) { .soma-stage-bar button.soma-glass.shrink svg { animation: none; } }
+.soma.soma-small .soma-stage-bar button.soma-glass { width: 2.1rem; height: 2.1rem; }
+
+/* ── the pull-cord lamp: light and dark mode ── */
+.theme-lamp { position: relative; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; cursor: pointer; flex: none; align-self: flex-start; }
+.theme-lamp .lamp-shade { position: absolute; left: .45rem; top: 0; width: 1.85rem; height: 1.15rem; border-radius: .95rem .95rem .25rem .25rem; background: #e0a62e; box-shadow: 0 .55rem 1.1rem .25rem rgb(255 200 80 / .5); transition: background .4s, box-shadow .4s; }
+.theme-lamp .lamp-shade::after { content: ""; position: absolute; left: 50%; top: -.35rem; width: 2px; height: .4rem; margin-left: -1px; background: var(--control); }
+.theme-lamp .lamp-cord { position: absolute; left: 1.95rem; top: 1.1rem; width: 2px; height: 1.1rem; background: var(--control); transition: height .22s; }
+.theme-lamp .lamp-knob { position: absolute; left: 1.78rem; top: 2.15rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--ink); transition: transform .22s; }
+.theme-lamp:active .lamp-cord { height: 1.5rem; }
+.theme-lamp:active .lamp-knob { transform: translateY(.4rem); }
+.theme-lamp[aria-pressed="true"] .lamp-shade { background: #3a3a55; box-shadow: none; }
+.theme-lamp:focus-visible { outline-offset: 0; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .theme-lamp .lamp-shade, .theme-lamp .lamp-cord, .theme-lamp .lamp-knob { transition: none; } }
+
+/* dark mode, signed-in pages: midnight blue with the slow aurora of the visual assistant behind */
+html[data-theme="dark"] .shell {
+  color-scheme: dark;
+  --navy: #e8f0ff; --blue: #6aa6ff; --blue-soft: #15275a; --blue-line: #2b4388;
+  --bg: #07101f; --surface: #101a33; --ink: #e8edf8; --muted: #a8b3cb; --line: #26365f; --line-soft: #1b294a; --control: #7f8cab;
+  --good: #5fd394; --good-soft: rgb(95 211 148 / .14); --warn: #f0c060; --warn-soft: rgb(240 192 96 / .14); --bad: #ff8a93; --bad-soft: rgb(255 138 147 / .14);
+  --glass: rgb(16 26 51 / .78);
+  --shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .35); --shadow-raised: 0 18px 48px rgb(0 0 0 / .55);
+  color: var(--ink); isolation: isolate; background: #07101f;
+}
+html[data-theme="dark"] .shell::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(40% 30% at 20% 18%, rgb(56 224 192 / .22), transparent), radial-gradient(40% 35% at 82% 28%, rgb(150 120 255 / .24), transparent), radial-gradient(45% 30% at 50% 92%, rgb(56 150 255 / .2), transparent);
+  animation: dark-aurora 40s ease-in-out infinite alternate; }
+@keyframes dark-aurora { to { transform: translate(6%, 4%) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { html[data-theme="dark"] .shell::before { animation: none; } }
+html[data-theme="dark"] .shell .sidebar { background: rgb(9 16 33 / .86); box-shadow: 8px 0 30px rgb(0 0 0 / .35); }
+html[data-theme="dark"] .shell .sidebar ul a:hover { background: rgb(255 255 255 / .07); }
+html[data-theme="dark"] .shell .sidebar ul a.active { background: linear-gradient(100deg, #24427f, #162a58); box-shadow: 0 8px 18px rgb(0 0 0 / .4); }
+html[data-theme="dark"] .shell .workspace-card { color: #e8f0ff; border-color: #2b4388; background: url("/lab/helix-dark.svg") right top / 85% no-repeat, radial-gradient(90% 70% at 85% 20%, rgb(106 166 255 / .28), transparent 70%), radial-gradient(70% 60% at 10% 100%, rgb(150 120 255 / .22), transparent 70%), linear-gradient(160deg, #12204a, #0a1228); box-shadow: 0 0 22px rgb(106 166 255 / .18), inset 0 0 0 1px rgb(255 255 255 / .04); }
+html[data-theme="dark"] .shell .workspace-card::after { background: linear-gradient(90deg, #6aa6ff, #b9a6ff); box-shadow: 0 0 8px #6aa6ff; }
+html[data-theme="dark"] .shell .page-header.has-art { background: linear-gradient(90deg, var(--surface) 45%, #0f1b38); }
+html[data-theme="dark"] .shell .avatar, html[data-theme="dark"] .shell .count { background: #2b4f9e; color: #fff; }
+html[data-theme="dark"] .shell .btn-primary, html[data-theme="dark"] .shell .btn-primary:hover, html[data-theme="dark"] .shell .download .btn { background: #2f6fe0; border-color: #2f6fe0; color: #fff; }
+html[data-theme="dark"] .shell .btn-primary:hover, html[data-theme="dark"] .shell .download .btn:hover { background: #4a86f0; border-color: #4a86f0; }
+html[data-theme="dark"] .shell .notice-warn { border-color: #6b5420; }
+html[data-theme="dark"] .shell .notice-danger { border-color: #7a3039; }
+html[data-theme="dark"] .shell .skeleton div { background: #17254a; }
+html[data-theme="dark"] .shell .stat-blue { background: #121f41; }
+html[data-theme="dark"] .shell .stat-green { background: #0f2a26; }
+html[data-theme="dark"] .shell .stat-violet { background: #1b1740; }
+html[data-theme="dark"] .shell .stat-violet .stat-icon { color: #c4b2ff; background: #2a2260; }
+html[data-theme="dark"] .shell .specimen { background: var(--surface) radial-gradient(#25345c 1px, transparent 1.5px) 0 0 / 1.25rem 1.25rem; }
+html[data-theme="dark"] .shell .wordmark g, html[data-theme="dark"] .shell .wordmark path[stroke="#1d2027"] { stroke: #e8edf8; }
+
+/* the lamp swings from its hook: when the pointer comes near, and in a long swing when it is pulled */
+.theme-lamp { transform-origin: 50% 0; }
+.theme-lamp .lamp-body { position: absolute; inset: 0; transform-origin: 1.4rem 0; }
+.theme-lamp:hover .lamp-body, .theme-lamp:focus-visible .lamp-body { animation: lamp-nudge 1.6s ease-out; }
+.theme-lamp.tug .lamp-body { animation: lamp-swing 1.4s cubic-bezier(.3, 0, .3, 1); }
+@keyframes lamp-nudge { 0% { transform: rotate(0) } 20% { transform: rotate(-9deg) } 45% { transform: rotate(6deg) } 70% { transform: rotate(-3deg) } 100% { transform: rotate(0) } }
+@keyframes lamp-swing { 0% { transform: rotate(0) } 14% { transform: rotate(-22deg) } 34% { transform: rotate(16deg) } 52% { transform: rotate(-9deg) } 70% { transform: rotate(5deg) } 86% { transform: rotate(-2deg) } 100% { transform: rotate(0) } }
+.theme-lamp:hover .lamp-shade { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .theme-lamp:hover .lamp-body, .theme-lamp.tug .lamp-body { animation: none; } }
+
+/* the bell rings once when something new arrives: a reminder, a cancelled sample, a new report */
+.round-button.bell-new svg { transform-origin: 50% 10%; animation: bell-ring 1.1s ease-in-out 2; }
+.round-button.bell-new .dot { animation: bell-pulse 1.4s ease-out infinite; }
+@keyframes bell-ring { 0%, 100% { transform: rotate(0) } 15% { transform: rotate(18deg) } 35% { transform: rotate(-16deg) } 55% { transform: rotate(10deg) } 75% { transform: rotate(-6deg) } }
+@keyframes bell-pulse { 0% { box-shadow: 0 0 0 0 rgb(70 168 255 / .7) } 100% { box-shadow: 0 0 0 .6rem rgb(70 168 255 / 0) } }
+@media (prefers-reduced-motion: reduce) { .round-button.bell-new svg, .round-button.bell-new .dot { animation: none; } }

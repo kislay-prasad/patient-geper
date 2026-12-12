@@ -3,6 +3,8 @@
 **Finding: there are no health measurements to chart.** The portal receives none, and the clinical database has no place
 to hold them. The page is therefore an explained empty state that calls no API.
 
+**Update (2026-12):** the page is no longer an empty state. "Health Insights" now shows an OVERVIEW OF THE PATIENT'S OWN RECORDS: counts of tests by status, reports released, replaced, retracted or withdrawn, and where each test stands (`src/utils/overview.ts`, built only from `/portal/me/tests`, `/reports` and `/trends`). It still charts, scores and interprets nothing, because the finding below still holds: there are no health measurements.
+
 ## What was inspected
 
 - Portal: `src/features/health-trends/Trends.tsx`, the patient services and types

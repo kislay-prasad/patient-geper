@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -25,9 +26,20 @@ const csp: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
 };
 
+// SOMA's face: third-party code kept in vendor/ (see vendor/README.md).
+const vendor = (path: string) => fileURLToPath(new URL(`./vendor/${path}`, import.meta.url));
+const alias = [
+  { find: /^three$/, replacement: vendor("three/build/three.module.js") },
+  { find: /^three\/addons\/libs\/meshopt_decoder\.module\.js$/, replacement: vendor("meshopt-unused.js") },
+  { find: /^three\/addons\//, replacement: vendor("three/addons/") },
+  { find: /^talkinghead$/, replacement: vendor("talkinghead/talkinghead.mjs") },
+  { find: /^lipsync-en$/, replacement: vendor("talkinghead/lipsync-en.mjs") },
+];
+
 export default defineConfig({
   base: "/app/",
   plugins: [react(), csp],
+  resolve: { alias },
   server: { port: Number(process.env.GEPER_UI_PORT ?? 5173), strictPort: true, proxy },
   preview: { port: Number(process.env.GEPER_UI_PORT ?? 4173), strictPort: true, proxy },
   test: {

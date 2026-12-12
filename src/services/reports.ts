@@ -1,5 +1,5 @@
 import { api, apiFile, ApiError } from "./api-client";
-import type { Patient, Report, ReportVersion } from "../types/api";
+import type { Patient, Report, ReportSummary, ReportVersion } from "../types/api";
 
 /**
  * An id that is not the patient's answers 401 even on a good session (so ids cannot be probed): re-check the session before
@@ -26,6 +26,8 @@ export const reports = {
   /** One report. A withdrawn one answers 410 with its notice. */
   getById: (reportId: string, signal?: AbortSignal) =>
     ownReport(() => api<Report>(reportPath(reportId), { signal, expectUnauthorized: true }), signal),
+  /** The wording of the approved patient report. 404: none has been approved. */
+  getSummary: (reportId: string) => ownReport(() => api<ReportSummary>(`/portal/me/reports/${encodeURIComponent(reportId)}/summary`, { expectUnauthorized: true })),
   /** The approved patient report as a PDF. */
   async getDocument(reportId: string): Promise<{ blob: Blob; name: string }> {
     const file = await ownReport(() => apiFile(`${reportPath(reportId)}/document`, { expectUnauthorized: true }));

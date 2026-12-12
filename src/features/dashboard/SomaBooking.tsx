@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../services/api-client";
+import { rememberBooked } from "../../utils/appointments";
 import { booking, type Booked, type Match, type Schedule } from "../../services/booking";
 import { bookingProblem, hoursByDay, slotText, zoneName } from "../../utils/booking-text";
 import { asksForADoctorByName, namedDoctor } from "../../utils/soma-intent";
@@ -47,7 +48,9 @@ export function SomaBooking({ listingId, schedule, phone: hospitalPhone, questio
     if (!consent) { setError("Tick the box to let your details be used for this appointment."); return; }
     setBusy(true); setError("");
     try {
-      setBooked(await booking.book({ listing_id: listingId, starts_at: slot, name: name.trim(), phone: phone.trim(), consent, doctor_id: who || undefined, free_consultation: free }));
+      const made = await booking.book({ listing_id: listingId, starts_at: slot, name: name.trim(), phone: phone.trim(), consent, doctor_id: who || undefined, free_consultation: free });
+      rememberBooked(patient?.patient_id, made);
+      setBooked(made);
     } catch (err) {
       setError(bookingProblem(err));
       if (err instanceof ApiError && ["slot_taken", "slot_not_offered"].includes(err.detail)) look(slot.split("T")[0], slot.split("T")[1]);

@@ -38,12 +38,15 @@ DSN = os.environ.get("SEED_DSN", "")
 if os.environ.get("GEPER_DEV_SEED") != "disposable" or "@db:" not in DSN:
     sys.exit("seed.py runs only inside the disposable dev stack (see stack.sh).")
 
-# Development-only passwords for synthetic accounts.
-PASSWORD = "synthetic-portal-passphrase-41"
-TEMPORARY_PASSWORD = "temporary-synthetic-passphrase-52"
+# Development-only password for synthetic accounts. It is not kept in the repository: stack.sh passes it in from the
+# untracked file .dev-stack-test-password (the owner picks something easy to type there).
+PASSWORD = TEMPORARY_PASSWORD = os.environ["SEED_TEST_PASSWORD"]
 
 import clinical.data_access as data_access  # noqa: E402
-import clinical.data_provenance as data_provenance  # noqa: E402
+try:
+    import clinical.data_provenance as data_provenance  # noqa: E402
+except ImportError:  # the backend ported onto current master has no provenance module; the seed then simply does not record it
+    data_provenance = None
 import clinical.password_policy as password_policy  # noqa: E402
 from clinical.artifact_store import InMemoryObjectStore  # noqa: E402
 from clinical.bootstrap import apply_schema, ensure_roles  # noqa: E402
@@ -111,16 +114,17 @@ def main():
     ):
         org_id = dao.create_organisation(name)
         # recorded for good: nothing in this organisation can ever be verified, even in a copy of this database elsewhere
-        data_provenance.record(
-            conn,
-            org_id=org_id,
-            subject_type="organisation",
-            subject_id=org_id,
-            provenance="synthetic",
-            method="created by the development seed",
-            reference="scripts/dev-backend/seed.py",
-            recorded_by="development seed",
-        )
+        if data_provenance:
+            data_provenance.record(
+                conn,
+                org_id=org_id,
+                subject_type="organisation",
+                subject_id=org_id,
+                provenance="synthetic",
+                method="created by the development seed",
+                reference="scripts/dev-backend/seed.py",
+                recorded_by="development seed",
+            )
         staff = helpers._staff(dao, conn, org_id, f"staff@{tag}.example.test")
         with conn.cursor() as cur:
             cur.execute("UPDATE organisations SET phone = %s, general_email = %s WHERE org_id = %s", (phone, email, org_id))

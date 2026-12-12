@@ -4,3 +4,6 @@ dist
 test-results
 playwright-report
 .dev-stack*
+
+# SOMA voice recordings: cloned voices of real people (scripts/record-soma-voice.py makes them)
+public/soma/voice/
