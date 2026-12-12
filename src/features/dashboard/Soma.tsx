@@ -311,14 +311,14 @@ export function Soma() {
     const report = toShort(summary);
     const question = line("askDetails", lang.current, female()); // a recorded line, so it stays by itself
     offered.current = { details: summary };
-    say(line("hereSummary", lang.current, female()), [...report, question].join("\n"), [...inPassages(report), question]);
+    say(line("hereSummary", lang.current, female()), [...report, question].join("\n"), [...report, question]); // each sentence by itself: it is recorded ahead
     setMood("report");
   };
 
   const giveDetails = (summary: ReportSummary) => {
     setView({ show: "summary", summary, turn: ++turn.current });
     const all = toRead(summary);
-    say(line("hereSummary", lang.current, female()), stillBooking(), [...inPassages(all.slice(0, -1)), all[all.length - 1]!]);
+    say(line("hereSummary", lang.current, female()), stillBooking(), all); // each sentence by itself: it is recorded ahead
     setMood("report");
   };
 

@@ -4,7 +4,7 @@ Run it from the repository folder with the voice server running (the BIJ Live se
 
     python scripts/record-soma-voice.py
 
-Run it again after changing the wording in src/utils/soma-words.ts. Sentences already recorded are skipped.
+Run it again after changing the wording in src/utils/soma-words.ts or src/utils/soma-summary-words.ts. Sentences already recorded are skipped.
 The recordings are real people's cloned voices, so they are not committed to git (.gitignore).
 """
 import hashlib
@@ -21,7 +21,9 @@ open_ = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 listing = subprocess.run(
     ["node", "--input-type=module", "-e",
      "const w = await import('./src/utils/soma-words.ts');"
-     "process.stdout.write(JSON.stringify({ved: w.spokenBy('Ved'), ira: w.spokenBy('Ira')}))"],
+     # the sealed report summary's fixed sentences (English only)
+     "const s = await import('./src/utils/soma-summary-words.ts');"
+     "process.stdout.write(JSON.stringify({ved: [...w.spokenBy('Ved'), ...s.SUMMARY_SPOKEN], ira: [...w.spokenBy('Ira'), ...s.SUMMARY_SPOKEN]}))"],
     cwd=ROOT, capture_output=True, check=True, encoding="utf-8").stdout
 sentences = json.loads(listing)
 
