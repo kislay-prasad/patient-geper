@@ -511,13 +511,9 @@ describe("pages", () => {
   const say = async (line: string) => userEvent.type(screen.getByRole("textbox", { name: "Ask SOMA a question" }), `${line}{Enter}`);
   const summaryReads = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter(([url]) => String(url).endsWith("/summary"));
   const approved = {
-    report_id: REPORT_2, test_name: "Sample Panel", synthetic: false, introduction: "Approved introduction.", condition_label: "Condition",
-    sections: [{
-      heading: "A finding of uncertain significance", meaning: "Approved meaning.", significance: "Approved significance.",
-      limitations: "Approved limits.", follow_up: "Approved next steps.",
-      findings: [{ gene: "BRCA1", classification: "Uncertain significance", conditions: [], condition_statement: null }],
-    }],
-    follow_up: "See your doctor.", limitations: "Not every change is looked for.", general_guidance: "Keep this report.",
+    report_id: REPORT_2, released_at: "2026-12-12T10:00:00Z", template_version: "patient-summary/1",
+    items: [{ analysis_type: "small_variant", title: "Small changes in genes", state: "uncertain", text: "Approved meaning. More detail." }],
+    next_steps: "See your doctor.", limits: "Not every change is looked for.",
   };
 
   it("SOMA asks before going through a report, gives it short, and in full only if wanted", async () => {
@@ -528,11 +524,11 @@ describe("pages", () => {
     expect(screen.queryByText("Approved meaning.")).toBeNull();
     await say("yes");
     const short = await screen.findByText(/Do you want the full details\?/);
-    expect(short).toHaveTextContent("Your report lists 1 finding. Gene BRCA1: Uncertain significance. Approved meaning.");
-    expect(short).not.toHaveTextContent("Approved limits.");
+    expect(short).toHaveTextContent("Your summary covers 1 area of testing. Small changes in genes. Approved meaning.");
+    expect(short).not.toHaveTextContent("Not every change is looked for.");
     await say("yes");
-    expect(await screen.findByText("Approved limits.")).toBeInTheDocument();
-    expect(screen.getByText("BRCA1")).toBeInTheDocument();
+    expect(await screen.findByText("Not every change is looked for.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Small changes in genes" })).toBeInTheDocument();
     expect(summaryReads(fn)).toHaveLength(1);
     expect(toModel(fn)).toHaveLength(0); // the chatbot only writes
   });

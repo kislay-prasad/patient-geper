@@ -50,23 +50,17 @@ export interface Consent { scope: string; recorded_at: string; withdrawn_at: str
 
 export interface OrganisationChoice { org_id: string; name: string }
 
-/** `GET /portal/me/reports/{id}/summary`: the patient report a clinician approved, as text. */
+/**
+ * `GET /portal/me/reports/{id}/summary`: the sealed plain-language summary of one released report (GEPER option B1).
+ * Fixed sentences only, sealed by the Approver: no gene, no variant, no classification. The backend serves it only when
+ * the deployment switch is on; every other case is a 404.
+ */
 export interface ReportSummary {
   report_id: string;
-  test_name: string;
-  /** Test data that no clinician has approved. */
-  synthetic: boolean;
-  introduction: string;
-  condition_label: string;
-  sections: Array<{
-    heading: string;
-    meaning: string;
-    significance: string;
-    limitations: string;
-    follow_up: string;
-    findings: Array<{ gene: string; classification: string; conditions: string[]; condition_statement: string | null }>;
-  }>;
-  follow_up: string;
-  limitations: string;
-  general_guidance: string;
+  released_at: string;
+  template_version: string;
+  /** One per area the test looked at, in the backend's fixed order. */
+  items: Array<{ analysis_type: string; title: string; state: string; text: string }>;
+  next_steps: string;
+  limits: string;
 }

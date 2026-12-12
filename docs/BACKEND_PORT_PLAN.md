@@ -1,8 +1,9 @@
 # Plan: bring the patient-portal backend onto GEPER `master`
 
 Status: written 2026-12-12. Done and merged into GEPER `master`: steps 1 to 4 (pull request 105), the hospital
-directory as 0044 and report provenance as 0045 (pull request 109). Not ported yet: patient-facing reports (0026),
-which waits on the report-design decision. See `BACKEND_VERSION.md`.
+directory as 0044 and report provenance as 0045 (pull request 109). Patient-facing reports (0026) will NOT be
+ported: decided 2026-12-12 to use master's sealed plain-language summary (option B1, migration 0040) instead. See
+`BACKEND_VERSION.md`.
 
 ## Why a port, not a merge
 
