@@ -182,12 +182,19 @@ def main():
         dao.finalise_report(org["approver"], report_id)
         conn.commit()
 
-    drafts = json.loads(pathlib.Path("/src/docs/patient_report/DRAFT_TEMPLATES_en.json").read_text(encoding="utf-8"))
-    drafts["frame"]["lab_address"] = "[Temporary Synthetic Address]\nChennai, Tamil Nadu, India"
+    # The backend on GEPER master has no patient-facing report templates yet (they wait for the report-design decision):
+    # the seed then makes everything else and simply skips the patient-readable reports.
+    reports_supported = hasattr(dao, "create_patient_report_template")
+    drafts = {}
+    if reports_supported:
+        drafts = json.loads(pathlib.Path("/src/docs/patient_report/DRAFT_TEMPLATES_en.json").read_text(encoding="utf-8"))
+        drafts["frame"]["lab_address"] = "[Temporary Synthetic Address]\nChennai, Tamil Nadu, India"
     templated = set()
 
     def patient_report(org, report_id):
         """Wording written by one synthetic Approver and approved by another, then the report prepared and approved."""
+        if not reports_supported:
+            return
         if org["org_id"] not in templated:
             for section, body in drafts.items():
                 made = dao.create_patient_report_template(org["staff"], section, body)
